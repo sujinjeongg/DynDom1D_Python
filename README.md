@@ -26,6 +26,13 @@ The analysis reveals:
 - **Quality Control**: Validates domain connectivity and motion significance
 - **Clustering Logs**: Detailed logging of the clustering process for debugging and analysis
 
+## Article
+The article associated with this tool has been published in JOSS:
+
+<a style="border-width:0" href="https://doi.org/10.21105/joss.09938">
+  <img src="https://joss.theoj.org/papers/10.21105/joss.09938/status.svg" alt="DOI badge" >
+</a>
+
 ## Installation
 
 ### Requirements
