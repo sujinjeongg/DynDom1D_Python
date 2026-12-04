@@ -1,3 +1,10 @@
+""" 두 개의 단백질 구조를 입력받아, 
+두 구조 사이에서 나타나는 국소적인 회전 운동을 분석하고, 그 운동이 비슷한 잔기들을 하나의 그룹으로 묶어 도메인을 구분 """
+
+# current_k 값을 증가시키면서 클러스터 수를 바꾸고, 매번 도메인을 다시 구성하고 검증. 
+# 따라서 적절한 도메인 분할 결과를 찾을 때까지 반복하는 구조
+
+
 from datetime import datetime
 import math
 import numpy as np
@@ -13,42 +20,45 @@ from HierarchySystem import HierarchicalDomainSystem
 
 
 class Clusterer:
-    
+
+    # 초기화 함수 
     def __init__(self, protein_1: Protein, protein_2: Protein, rotation_vectors: np.array, atoms_to_use, k_means_n_init=1,
              k_means_max_iter=500, window=5, domain=20, ratio=1.0, enable_logging=True, log_dir="clustering_logs"):
         self.protein_1: Protein = protein_1
         self.protein_2: Protein = protein_2
-        self.k_means_n_init = k_means_n_init
-        self.k_means_max_iter = k_means_max_iter
+        self.k_means_n_init = k_means_n_init # 초기 중심점을 다르게 설정하여 몇 번 실행할지 
+        self.k_means_max_iter = k_means_max_iter # 한 번 실행할 때 최대 몇 번 반복할지 
         self.window = window
         self.domain = domain
-        self.ratio = ratio
+        self.ratio = ratio # 계산된 External/Internal Motion Ratio가 이 기준보다 낮으면 해당 도메인 구성을 거부 
         # We want a large enough k so that it doesn't get used. If it does manage to get used, good luck. 
-        self.max_k = 40
+        self.max_k = 40 # 최대 클러스터 개수 
         # Start with 2 clusters to do the clustering
-        self.current_k = 2
+        self.current_k = 2 # 최초 클러스터 개수 
         # The k value that is valid for domain building (Number of clusters)
-        self.valid_k = 0
+        self.valid_k = 0 # 유효한 도메인을 찾았을 때의 클러스터 개수 
         # The list of atoms to be used
-        self.atoms_to_use = atoms_to_use
+        self.atoms_to_use = atoms_to_use # 사용할 원자 e.g., N, Cα, C
         # The number of atoms used in each residue
-        self.num_atoms = len(self.atoms_to_use)
+        self.num_atoms = len(self.atoms_to_use) 
         # The rotation vectors of the sliding windows
-        self.rotation_vectors: np.array = rotation_vectors
+        self.rotation_vectors: np.array = rotation_vectors # 각 Sliding Window에서 계산한 회전 벡터 
+        # 결과 저장 
         # A dictionary containing valid clusters to be used for the domain calculation
-        self.valid_clusters = {}
+        self.valid_clusters = {} # 최종적으로 유효하다고 판단한 클러스터 
         # The clustering result from KMeans
         self.k_means_results = None
-        self.segments = {}
-        self.domains = []
+        self.segments = {} # 클러스터별 연속된 잔기 구간 
+        self.domains = [] # 도메인 객체들 
         # The domain ID number determining which domain will be the fixed point
-        self.fixed_domain = None
-        self.clusterer_status = 1
+        self.fixed_domain = None 
+        self.clusterer_status = 1 # 클러스터링 진행 상태 
         # This condition determines whether a k-value cluster is valid based on number of residues
-        self.valid_cluster_found = False
+        self.valid_cluster_found = False # 최소 크기를 만족하는 클러스터를 발견했는지 
         # This condition determines whether a valid cluster contains domains that have valid domain pair ratio
-        self.valid_domains_found = False
-        
+        self.valid_domains_found = False # 유효한 도메인을 발견했는지 
+
+        # 로그 활성화 유무 
         # MODIFIED: Only create logger if enabled, otherwise set to None (will be assigned externally)
         if enable_logging:
             protein_name = f"{protein_1.name}_{protein_1.chain_param}_{protein_2.name}_{protein_2.chain_param}"
@@ -56,19 +66,33 @@ class Clusterer:
         else:
             self.logger = None  # Will be assigned externally
 
-
+    # 클러스터링 실행 함수 
+    ''' 최초에는 모든 회전 벡터를 하나의 그룹으로 취급한다.
+        K-means를 실행해 그룹을 2개로 나눈다.
+        클러스터 결과를 연속된 잔기 구간으로 변환한다.
+        각 구간을 이용해 도메인을 만든다.
+        도메인 간 운동 비율을 검증한다.
+        성공하면 결과를 저장한다.
+        K를 1 증가시켜 더 세밀한 분할을 시도한다.
+        더 이상 적절한 분할이 불가능하면 종료한다. '''
     def cluster(self):
-        fails = 0
-        clusters = {0: self.rotation_vectors}
+        fails = 0 # 클러스터링 실패 횟수 
+        clusters = {0: self.rotation_vectors} # 최초에는 모든 회전 벡터를 하나의 클러스터에 취급
         while self.current_k < self.max_k:
-            centroids = self.calc_cluster_centroids(clusters)
+            # 클러스터 초기 중심점 계산 
+            centroids = self.calc_cluster_centroids(clusters) ## 이전에 존재하는 클러스터를 바탕으로 다음 K-means 실행에 사용할 중심점을 계산 
+
+            # K-means 클러스터링 실행 
             # KMeans the rotation vectors to obtain k number of clusters of rotation vectors
-            self.k_means_results, clusters = self.calc_k_means(centroids)
+            self.k_means_results, clusters = self.calc_k_means(centroids) # K-means 실행 # k_means_results: K-means 실행 결과 객체, clusters: 클러스터 id별 회전 벡터 배열 
+            
+            # 클러스터별 잔기 segment 추출 
             # Obtain the segments from the KMeans labels.
             # The segments' indices are from the slide windowed residues. So the first and last few indices are not included.
-            temp_segments, cluster_residues_small = self.determine_segments()
+            temp_segments, cluster_residues_small = self.determine_segments() # K-means가 클러스터링한 라벨을 잔기 순서와 연결해 연속된 구간을 찾음 (서열상 떨어진 잔기들이 같은 클러스터에 포함될 수 있기 때문)
+                                                                              # temp_segments: , cluster_residues_small: 각 클러스터에 포함된 잔기 수가 최소 기준보다 작은지 여부  
 
-
+            # 로그 변수 설정 
             # Prepare variables for logging
             temp_domains = None
             cluster_break = False
@@ -77,14 +101,18 @@ class Clusterer:
             decision = None
             reason = None
             print(f'\nWindow size: {self.window}, k: {self.current_k}, fails: {fails} ')
+
+            # 잔기 수가 최소 기준보다 작은 클러스터가 존재하고, 이전 반복에서 유효한 도메인이 발견된 경우 => 클러스터링 종료 
             # If there is a cluster where its total residue is smaller than min domain size:
             if cluster_residues_small and self.valid_domains_found:
-                # If there is a previous iteration where valid clusters and valid domain pair ratios are found, clustering
-                # can be halted
+                # If there is a previous iteration where valid clusters and valid domain pair ratios are found, clustering can be halted
                 print("Found cluster with number of residues smaller than minimum domain size. Clustering halted. ")
                 print(f"Final clusterer to use: {self.valid_k}")
+
+                # 클러스터링 종료 
                 self.clusterer_status = 0
-                
+
+                # 로그 
                 # Log this final attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -109,13 +137,15 @@ class Clusterer:
                         total_attempts=None
                     )
                 return
-                
+
+            # 잔기 수가 최소 기준보다 작은 클러스터가 존재하고, 이전 반복에서 유효한 도메인이 발견되지 않은 경우 => k 값을 증가시켜 클러스터링  
             if cluster_residues_small and not self.valid_cluster_found:
                 # If there are no previous iterations where domains have been found yet, skip to the next k value
                 print("Found cluster with number of residues smaller than minimum domain size. Going to next k value")
-                self.current_k += 1
-                fails += 1
-                
+                self.current_k += 1 # k 값 +1 증가 
+                fails += 1 # 클러스터링 실패 횟수 증가 
+
+                # 로그 
                 # Log this attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -130,16 +160,20 @@ class Clusterer:
                         decision='reject_size_early',
                         reason=f'Cluster too small, no previous valid solutions (fails={fails})'
                     )
-                
+
+                # 클러스터링 실패 횟수가 5회 초과인 경우 => 클러스터링 종료, 로그에 window 크기 +2 증가 필요 기록 
                 if fails > 5:
                     print("Too many fails. Increasing window size by 2")
+
+                    # 클러스터링 종료 
                     self.clusterer_status = -1
-                    
+
+                    # 로그 
                     # Log window size change
                     if self.logger:
                         self.logger.log_window_change(
                             old_window=self.window,
-                            new_window=self.window + 2,
+                            new_window=self.window + 2, # 로그 상의 window 크기 +2 증가 
                             reason=f'Too many consecutive failures ({fails})'
                         )
 
@@ -153,14 +187,18 @@ class Clusterer:
                         )
                     return
                 continue
-                
+
+            # 잔기 수가 최소 기준보다 작은 클러스터가 존재하고, 이전 반복에서 유효한 클러스터가 발견된 경우 => 클러스터링 종료, 로그에 window 크기 +2 증가 필요 기록 
             if cluster_residues_small and self.valid_cluster_found:
                 # If there was a previous iteration where a cluster had domains but the domain pair ratios are invalid,
                 # reset the clustering but this time increase the window size by 2.
                 print("Found cluster with number of residues smaller than minimum domain size. Valid cluster previously "
                     "found but no domains. Increasing window size by 2")
+
+                # 클러스터링 종료 
                 self.clusterer_status = -1
-                
+
+                # 로그 
                 # Log this attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -193,16 +231,22 @@ class Clusterer:
                         total_attempts=None
                     )
                 return
-                
+
+            # 도메인 구성 
             self.valid_cluster_found = True
             # Construct the domains from the clusters
             temp_domains, cluster_break = dom_build.domain_builder(self.protein_1, self.protein_2,
-                                                                temp_segments, self.domain)
+                                                                temp_segments, self.domain) # 도메인 구성 실행 
+                                                                                            # temp_domains: 구성된 도메인 목록, cluster_break: 도메인 구성 실패 여부
 
+            # 도메인 구성을 실패하고, 이전 반복에서 유효한 도메인이 발견된 경우 => 클러스터링 종료 
             if cluster_break and self.valid_domains_found:
                 print("All domains found are smaller than minimum domain size. Clustering halted.")
+
+                # 클러스터링 종료 
                 self.clusterer_status = 0
-                
+
+                # 로그 
                 # Log this attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -228,10 +272,12 @@ class Clusterer:
                     )
                 return
                 
+            # 도메인 구성을 실패하고, 이전 반복에서 유효한 도메인이 발견되지 않은 경우 => k 값을 증가시킴 
             elif cluster_break and not self.valid_domains_found:
                 print("All domains in the cluster are less than minimum domain size. Increasing k by 1")
-                self.current_k += 1
+                self.current_k += 1 # k 값 +1 증가 
                 
+                # 로그 
                 # Log this attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -248,11 +294,15 @@ class Clusterer:
                     )
                 continue
               
+            # 도메인 간 운동 관계가 타당한지 검증 
+            # 단순히 회전 벡터가 비슷한 잔기들을 클러스터링하는 것을 넘어 실제 단백질 구조의 운동 특성을 검증 
             ratio_not_met = not self.check_ratios_hierarchical(temp_domains)
 
+            # 도메인 간 운동 관계가 타당하지 않은 경우 => k 값을 증가시킴  
             if ratio_not_met:
-                self.current_k += 1
-                
+                self.current_k += 1 # k 값 +1 증가 
+
+                # 로그 
                 # Log this attempt
                 if self.logger:
                     self.logger.log_k_attempt(
@@ -268,18 +318,21 @@ class Clusterer:
                         reason='Hierarchical ratio validation failed'
                     )
                 continue
+
+            # 도메인 간 운동 관계가 타당한 경우 => 
             else:
                 # The first time that a k value produces valid domains for all clusters, set it to true
-                self.valid_k = self.current_k
-                self.domains = temp_domains
+                self.valid_k = self.current_k # 최종적으로 유효한 k 
+                self.domains = temp_domains # 최종적으로 유효한 도메인들 
                 
                 # Store the hierarchical fixed domain (primary reference)
                 self.fixed_domain = self.get_hierarchical_fixed_domain()
                 
-                self.segments = temp_segments
+                self.segments = temp_segments # 최종적으로 유효한 잔기 segment들 
                 self.valid_domains_found = True
-                self.valid_clusters = clusters
-                
+                self.valid_clusters = clusters # 최종적으로 유효한 클러스터들 
+
+                # 로그 
                 # Log this successful attempt
                 if self.logger:
                     avg_ratio = 0  # Could calculate from hierarchical analysis if needed
@@ -296,8 +349,9 @@ class Clusterer:
                         reason=f'Hierarchical analysis successful (domains: {len(temp_domains)})'
                     )
                     
-            self.current_k += 1
+            self.current_k += 1 # k 값 +1 증가 # 더 높은 k에서도 유효한 도메인이 나올 수 있으므로 계속 탐색 
 
+        # 로그 
         # If we exit the while loop without returning, log the final result
         if self.logger:
             self.logger.log_final_result(
@@ -307,64 +361,89 @@ class Clusterer:
                 clusterer_status=self.clusterer_status,
                 total_attempts=None
             )
-            
+
+    # 클러스터 초기 중심점 계산 함수 
     def calc_cluster_centroids(self, clusters: dict):
         """
         Find the initial cluster centroids before performing KMeans clustering.
         :param clusters: A dictionary of clusters with the cluster IDs being the key, and array of indices being the value.
         :return:
         """
+
+        # 변수 초기화 
         # Stores the maximum variance
-        max_var = 0
+        max_var = 0 # 지금까지 발견한 최대 분산 
         # The dimension where the variance is largest (x, y, or z) -> (0, 1, or 2)
-        dimension = None
+        dimension = None # 최대 분산이 발생한 차원 
         # The cluster ID with the largest variance
-        max_var_cluster = None
+        max_var_cluster = None # 최대 분산을 가진 클러스터 id 
         # The list of centroids for each cluster
-        centroids = []
+        centroids = [] # 클러스터들의 계산된 중심점들 
+
+
         # Each cluster
         for cluster in clusters:
             # Get the rotation vectors
             rotation_vectors: np.array = clusters[cluster]
+
+            # 중심점 계산 
             # Calculate the average of the cluster's rotation vectors. This is the centroid and append it to the list.
-            centroids.append(np.average(rotation_vectors, axis=0))
+            centroids.append(np.average(rotation_vectors, axis=0)) # 중심점 = 클러스터의 평균 회전 벡터 # axis=0: 각 열의 평균 
+            ''' e.g., rotation_vectors = np.array([ [1, 2, 3],
+                                                    [2, 3, 4],
+                                                    [3, 4, 5] ]) 일 때, 평균 = C = (2,3,4) '''
+
+            # 분산 계산 
             # Calculate the dimensional variance of the cluster's rotation vectors
-            variances = np.var(rotation_vectors, axis=0)
+            variances = np.var(rotation_vectors, axis=0) # 분산: 클러스터의 회전 벡터가 얼마나 퍼져 있는지 
+            ''' e.g., rotation_vectors = np.array([ [1, 2, 3],
+                                                    [2, 3, 4],
+                                                    [3, 4, 5] ]) 일 때, 분산 = [0.6667, 0.6667, 0.6667] '''
+
+            # 분산이 가장 큰 클러스터 
             # If any of the variances is greater than the current max variance,
             if np.max(variances) > max_var:
                 # Replace the current max variance with the new one
-                max_var = np.max(variances)
+                max_var = np.max(variances) # 가장 큰 분산 값 
                 # Assign the cluster ID to the max variance cluster
-                max_var_cluster = cluster
+                max_var_cluster = cluster # 가장 큰 분산 값이 있는 클러스터 
                 # Get the dimension which has the highest variance
-                dimension = np.argmax(variances)
+                dimension = np.argmax(variances) # 차원 # 0: X, 1: Y, 2: Z
+            ''' e.g., Cluster	X 분산	Y 분산	Z 분산
+                        0	    0.2	    0.5	    0.3
+                        1	    0.8	    0.3	    0.4
+                        2	    0.4	    0.6	    0.5 일 때, max_var = 0.8, max_var_cluster = 1, dimension = 0 '''
 
+        # 분산이 가장 큰 클러스터의 중심점 제거 - 둘로 분할하기 위함 
         # Remove the centroid of the cluster with the highest variance. It will be replaced with 2 new centroids
         del centroids[max_var_cluster]
 
+        # 분산이 가장 큰 클러스터를 둘로 분할 
         # The rotation vectors of the highest-variance cluster
-        rot_vecs = clusters[max_var_cluster]
+        rot_vecs = clusters[max_var_cluster] # 분산이 가장 큰 클러스터의 회전 벡터 목록 
         # The average value of the rotation vectors of one dimension only (The dimension with the highest variance).
-        avg_dim_val = np.average(rot_vecs[:, dimension])
+        avg_dim_val = np.average(rot_vecs[:, dimension]) # 분산이 가장 큰 차원의 회전 벡터 평균값  
         # Divide the rotation vectors using the average dimension value.
-        below_avg_rot_vecs = rot_vecs[(rot_vecs[:, dimension] < avg_dim_val)]
-        above_avg_rot_vecs = rot_vecs[(rot_vecs[:, dimension] >= avg_dim_val)]
+        below_avg_rot_vecs = rot_vecs[(rot_vecs[:, dimension] < avg_dim_val)] # 평균값 미만인 회전 벡터 목록 
+        above_avg_rot_vecs = rot_vecs[(rot_vecs[:, dimension] >= avg_dim_val)] # 평균값 이상인 회전 벡터 목록 
         # Calculate the new centroids
-        centroids.append(np.average(below_avg_rot_vecs, axis=0))
-        centroids.append(np.average(above_avg_rot_vecs, axis=0))
+        centroids.append(np.average(below_avg_rot_vecs, axis=0)) # 새로운 중심점 계산 
+        centroids.append(np.average(above_avg_rot_vecs, axis=0)) # 새로운 중심점 계산 
         return centroids
 
+    # K-means 실행 함수 
     def calc_k_means(self, centroids="k-means++"):
         """
         Performs KMeans on the rotation vectors.
         :return: KMeans results
         """
+        # Scikit-learn의 KMeans 사용 
         k_means = KMeans(
-            n_clusters=self.current_k,
-            n_init=self.k_means_n_init,
-            max_iter=self.k_means_max_iter,
-            init=centroids
-        ).fit(self.rotation_vectors)
+            n_clusters=self.current_k, # 클러스터 개수 
+            n_init=self.k_means_n_init, # 초기 중심점을 다르게 설정하여 몇 번 실행할지 
+            max_iter=self.k_means_max_iter, # 한 번 실행할 때 최대 몇 번 반복할지 
+            init=centroids # 클러스터 초기 중심점들 
+        ).fit(self.rotation_vectors) # 클러스터링 실행 
         clusters = {}
 
         # Store the rotation vectors corresponding to the clusters
