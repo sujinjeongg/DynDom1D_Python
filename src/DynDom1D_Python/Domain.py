@@ -1,3 +1,5 @@
+''' 도메인 객체 - 초기화, 도메인에 잔기 segment 추가 함수 '''
+
 import numpy as np
 
 
