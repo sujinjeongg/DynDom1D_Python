@@ -380,7 +380,6 @@ class Clusterer:
         # The list of centroids for each cluster
         centroids = [] # 클러스터들의 계산된 중심점들 
 
-
         # Each cluster
         for cluster in clusters:
             # Get the rotation vectors
@@ -446,42 +445,53 @@ class Clusterer:
         ).fit(self.rotation_vectors) # 클러스터링 실행 
         clusters = {}
 
+        # K-means 결과 분류된 클러스터별 회전 벡터들을 저장 
         # Store the rotation vectors corresponding to the clusters
         for i in range(self.current_k):
             clusters[i] = self.rotation_vectors[(k_means.labels_ == i)]
 
         return k_means, clusters
 
+    # 잔기 segment 추출 함수 
+    # K-means가 클러스터링한 라벨을 잔기 순서와 연결해 연속된 구간을 찾음 (서열상 떨어진 잔기들이 같은 클러스터에 포함될 수 있기 때문)
     def determine_segments(self):
         """
         Gets segments from the array of K-Means labels where the segments contain the same cluster ID labels in a row.
         :return:    A dictionary where the keys are the KMean label cluster IDs and the values are a 2D array of [start, end]
                     where start and end are the indices in the KMeans labels where the segment starts and end.
         """
+        # 변수 초기화 
         # Initialise the label checker with the first label
         current_label_to_check = self.k_means_results.labels_[0]
         # The starting index of the segment
         start_index = 0
         # The end index of the segment
         end_index = 0
-
         # Initialise the dictionary of arrays to store the segments' indices
-        segment_indices = {key: np.array([[]], dtype=int) for key in range(self.current_k)}
+        segment_indices = {key: np.array([[]], dtype=int) for key in range(self.current_k)} # [시작 index, 끝 index] 
+                                                                                            # e.g., 0: [2,8], [11,15], 1: [9,10]
 
         # Iterate through each label
         for i in range(len(self.k_means_results.labels_)):
+            # 다음 라벨 != 현재 라벨인 경우 => 배열에 저장하고, 다음 segment로 이동 
+            # e.g., labels = [0, 0, 0, 1, 1] 일 때, segment 0~2를 저장하고, segment 시작 index 업데이트 
             # When the label is not equal to the checker, it means the segment ends there and a new segment is to be
             # created.
             if self.k_means_results.labels_[i] != current_label_to_check:
+                # [시작 index, 끝 index]를 배열에 저장 
                 # The segment's start and end indices are obtained and stored.
                 temp = np.append(segment_indices[current_label_to_check], [[start_index, end_index]],
                                  axis=0 if segment_indices[current_label_to_check].shape[1] > 0 else 1)
                 segment_indices[current_label_to_check] = temp
+
+                # 변수 업데이트 
                 # Set the label checker with the new label found
-                current_label_to_check = self.k_means_results.labels_[i]
+                current_label_to_check = self.k_means_results.labels_[i] # segment 시작 index 업데이트 
                 # Reset the segment's start index
                 start_index = i
             end_index = i
+
+            # 마지막 라벨 처리 
             # This is used if the final label is reached
             if i == len(self.k_means_results.labels_) - 1:
                 temp = np.append(segment_indices[current_label_to_check], [[start_index, end_index]],
@@ -489,17 +499,20 @@ class Clusterer:
                 segment_indices[current_label_to_check] = temp
                 # segment_indices[current_element_to_check].append((start_index, i))
 
+        # 클러스터가 잔기 개수의 최소 기준을 만족하는지 검사 
         cluster_residues_too_little = False
+        # segment들을 순회 
         # Checks whether each cluster's total residues have minimum domain size. If a cluster is less than minimum
         # domain size, it means that the clustering will stop.
         for indices in segment_indices.values():
-            num_residues = indices[:, 1] + 1 - indices[:, 0]
+            num_residues = indices[:, 1] + 1 - indices[:, 0] # segment의 잔기 개수 
             if sum(num_residues) < 20:
                 cluster_residues_too_little = True
                 break
 
         return segment_indices, cluster_residues_too_little
 
+    # 고정 도메인 결정 함수 
     def find_fixed_domain(self, domains):
         """
         Takes the domains of one of the protein conformation and determines which domain has the most number of domains
@@ -507,36 +520,50 @@ class Clusterer:
         :return chosen_domain:  The index/id of the domain with the most connected domains. Domain ID is the same as the
                                 index of the domain
         """
+        # 도메인 개수가 2개 이하인 경우 => 고정 도메인 = 잔기 수가 가장 많은 도메인 
         # If there are only 2 domains, the fixed domain is the domain with the largest number of residues
         if len(domains) <= 2:
             domain_sizes = [sum(d.segments[:, 1] + 1 - d.segments[:, 0]) for d in domains]
             chosen_domain = np.argmax(domain_sizes)
             return chosen_domain
+
+        # 도메인 개수가 2개 초과인 경우 => 고정 도메인 = 연결된 다른 도메인 개수가 가장 많은 도메인 
         # Get the segments from each domain
-        segments = [d.segments for d in domains]
+        segments = [d.segments for d in domains] # 도메인이 포함하는 segment들
         # Prepare a dictionary that stores the domain ID as key and the value is an array that will hold other domain
         # IDs that the domain is connected to
-        connectivity = {d: np.array([]) for d in range(len(domains))}
+        connectivity = {d: np.array([]) for d in range(len(domains))} # 도메인이 다른 도메인과 얼마나 연결되어있는지를 저장한 딕셔너리 
+        # 도메인들을 순회  
         # For each domain
         for curr_d in domains:
             # Get the indices that are before and after the indices of the domain's segments
-            prev_indices = segments[curr_d.domain_id][:, 0] - 1
-            next_indices = segments[curr_d.domain_id][:, 1] + 1
+            prev_indices = segments[curr_d.domain_id][:, 0] - 1 # segment의 시작 바로 앞 잔기 index
+            next_indices = segments[curr_d.domain_id][:, 1] + 1 # segment의 끝 바로 뒤 잔기 index
+            ''' e.g., segments = [[10, 19], [40, 49]] 일 떄, 
+                      prev_indices = [9, 39],
+                      next_indices = [20, 50] '''
+                                                                
+            # 다른 도메인들을 순회 
             # For each of the other domains
             for d in domains:
                 if curr_d.domain_id == d.domain_id:
                     continue
                 # Check if any before and after indices are in the segment list of the domain
-                prev_hits = np.in1d(prev_indices, segments[d.domain_id])
-                next_hits = np.in1d(next_indices, segments[d.domain_id])
+                prev_hits = np.in1d(prev_indices, segments[d.domain_id]) # 도메인의 segment의 시작 바로 앞 잔기가 다른 도메인의 segment에 포함되어 있는지 여부
+                next_hits = np.in1d(next_indices, segments[d.domain_id]) # 도메인의 segment의 끝 바로 뒤 잔기가 다른 도메인의 segment에 포함되어 있는지 여부
+                # 도메인의 segment의 시작 바로 앞 또는 끝 바로 뒤 잔기가 다른 도메인의 segment에 포함되어 있는 경우 => 도메인의 connectivity 딕셔너리에 다른 도메인을 추가 
                 if np.any([prev_hits, next_hits]):
                     temp = np.append(connectivity[curr_d.domain_id], d.domain_id)
                     connectivity[curr_d.domain_id] = temp
-                    temp = np.append(connectivity[d.domain_id], curr_d.domain_id)
+                    temp = np.append(connectivity[d.domain_id], curr_d.domain_id) # 다른 도메인의 connectivity 딕셔너리에도 도메인을 추가 
                     connectivity[d.domain_id] = temp
+
+        # 도메인의 connectivy 딕셔너리에 저장된 다른 도메인들 개수 
         # Can there be multiple max connectivities?
         # https://datagy.io/python-get-dictionary-key-with-max-value/
         connectivity = {key: np.unique(value).size for key, value in connectivity.items()}
+
+        # 고정 도메인 = 연결된 다른 도메인 개수가 가장 많은 도메인 
         chosen_domain = max(connectivity, key=connectivity.get)
         return chosen_domain
 
