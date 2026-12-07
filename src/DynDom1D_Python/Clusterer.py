@@ -765,9 +765,9 @@ class Clusterer:
             for i in range(s[0], s[1]+1): # 잔기 
                 original_chain.add_residue(slide_residues[i]) # 원래 구조의 잔기 
                 transformed_chain.add_residue(slide_residues[i]) # 변환된 구조의 잔기 
-        transformed_polymer: gemmi.ResidueSpan = transformed_chain.get_polymer() # 변환 행렬을 적용 
-        transformed_polymer.transform_pos_and_adp(r.transform)
-
+        transformed_polymer: gemmi.ResidueSpan = transformed_chain.get_polymer() # 변환 행렬을 적용할 잔기들 
+        transformed_polymer.transform_pos_and_adp(r.transform) # 변환 행렬을 적용 
+        
         # 원자별 변위 계산 
         ext_msf = 0 # external motion 
         # 원래 구조의 잔기를 순회 
