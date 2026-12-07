@@ -567,6 +567,7 @@ class Clusterer:
         chosen_domain = max(connectivity, key=connectivity.get)
         return chosen_domain
 
+    # 질량 가중 구조 정렬 함수 
     def mass_weighted_fit(self, dynamic_domain: Domain, fixed_domain: Domain):
         """
         Performs a mass-weighted protein best fit on a domain pair to get a new set of coordinates of a domain pair.
@@ -577,42 +578,49 @@ class Clusterer:
         :return slide_window_1: The slide window residue chain of Protein 1 after fitting (transformation)
                                 to Protein 2's position
         """
-        slide_window_1 = self.protein_1.get_slide_window_residues()
-        slide_window_2 = self.protein_2.get_slide_window_residues()
+        # 변수 초기화
+        slide_window_1 = self.protein_1.get_slide_window_residues() # 단백질 1의 sliding window 잔기 
+        slide_window_2 = self.protein_2.get_slide_window_residues() # 단백질 2의 sliding window 잔기 
         # Lists to store the backbone atom coordinates of dynamic and fixed domain residues together in Protein 1 and 2.
         coords_1 = []
         coords_2 = []
         # The weights for each atom
         weights = []
 
+        # 고정 도메인과 동적 도메인의 원자 개수 및 가중치 
         # Get number of residues in the dynamic and fixed domains and calculate the weights for the atoms.
-        dynamic_domain_num_atoms = dynamic_domain.num_residues * len(self.atoms_to_use)
-        fixed_domain_num_atoms = fixed_domain.num_residues * len(self.atoms_to_use)
-        dynamic_weight = 1 / dynamic_domain_num_atoms
-        fixed_weight = 1 / fixed_domain_num_atoms
+        dynamic_domain_num_atoms = dynamic_domain.num_residues * len(self.atoms_to_use) # 동적 도메인의 원자 개수
+        fixed_domain_num_atoms = fixed_domain.num_residues * len(self.atoms_to_use) # 고정 도메인의 원자 개수 
+        dynamic_weight = 1 / dynamic_domain_num_atoms # 동적 도메인의 가중치 # e.g., 동적 도메인의 원자 개수 = 150일 때, 가중치 = 1/150 
+        fixed_weight = 1 / fixed_domain_num_atoms # 고정 도메인의 가중치
 
+        # 동적 도메인의 잔기들의 원자 좌표 
         # In the dynamic domain, get the coordinates of the atoms in the segments and their weights and store into the lists
-        for s in dynamic_domain.segments:
-            for i in range(s[0], s[1] + 1):
-                for a in self.atoms_to_use:
-                    coords_1.append(slide_window_1[i][a][0].pos)
-                    coords_2.append(slide_window_2[i][a][0].pos)
-                    weights.append(dynamic_weight)
+        for s in dynamic_domain.segments: # segment 
+            for i in range(s[0], s[1] + 1): # 잔기 
+                for a in self.atoms_to_use: # 원자 
+                    coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 원자 좌표 
+                    coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 원자 좌표 
+                    weights.append(dynamic_weight) # 동적 도메인의 가중치 
 
+        # 고정 도메인의 잔기들의 원자 좌표 
         # Same with the fixed domain
-        for s in fixed_domain.segments:
-            for i in range(s[0], s[1] + 1):
-                for a in self.atoms_to_use:
-                    coords_1.append(slide_window_1[i][a][0].pos)
-                    coords_2.append(slide_window_2[i][a][0].pos)
-                    weights.append(fixed_weight)
+        for s in fixed_domain.segments: # segment 
+            for i in range(s[0], s[1] + 1): # 잔기 
+                for a in self.atoms_to_use: # 원자 
+                    coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 원자 좌표 
+                    coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 원자 좌표 
+                    weights.append(fixed_weight) # 고정 도메인의 가중치 
 
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
         # The superposition result of Protein 2 fitting onto Protein 1
         r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2, weights)
-        slide_window_2.transform_pos_and_adp(r.transform)
+        slide_window_2.transform_pos_and_adp(r.transform) # 계산된 변환 행렬을 단백질 2의 sliding window 좌표 전체에 적용 => 단백질 2가 단백질 1의 좌표계에 맞춰짐 
+        
         # return r_1, r_2, slide_window_1, slide_window_2
         return r, slide_window_2
 
+    # 고정 도메인만을 사용한 구조 정렬 함수 
     def fit_fixed_dom(self, dynamic_domain: Domain, fixed_domain: Domain):
         print(f"Fitting fixed domain {fixed_domain.domain_id} onto dynamic domain {dynamic_domain.domain_id}...")
         """
@@ -624,26 +632,38 @@ class Clusterer:
         :return slide_window_2: The slide window residue chain of Protein 2 after fitting (transformation)
                                 to Protein 1's fixed domain position
         """
-        slide_window_1 = self.protein_1.get_slide_window_residues()
-        slide_window_2 = self.protein_2.get_slide_window_residues()
+        # 변수 초기화 
+        slide_window_1 = self.protein_1.get_slide_window_residues() # 단백질 1의 sliding window 잔기 
+        slide_window_2 = self.protein_2.get_slide_window_residues() # 단백질 2의 sliding window 잔기 
         # Lists to store the backbone atom coordinates of ONLY the fixed domain residues in Protein 1 and 2.
-        coords_1 = []
+        coords_1 = [] 
         coords_2 = []
-        
+
+        # 고정 도메인의 잔기들의 원자 좌표 
         # Extract coordinates from ONLY the fixed domain segments (dynamic domain is ignored for fitting)
-        for s in fixed_domain.segments:
-            for i in range(s[0], s[1] + 1):
-                for a in self.atoms_to_use:
-                    coords_1.append(slide_window_1[i][a][0].pos)
-                    coords_2.append(slide_window_2[i][a][0].pos)
-        
+        for s in fixed_domain.segments: # segment 
+            for i in range(s[0], s[1] + 1): # 잔기 
+                for a in self.atoms_to_use: # 원자 
+                    coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 원자 좌표 
+                    coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 원자 좌표 
+
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고) 
         # The superposition result of Protein 2's fixed domain fitting onto Protein 1's fixed domain
         # This transformation will be applied to the ENTIRE Protein 2 slide window
-        r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2)
-        slide_window_2.transform_pos_and_adp(r.transform)
+        r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2) # 이 함수에서는 weights 전달 안 함 
+        slide_window_2.transform_pos_and_adp(r.transform) # 계산된 변환 행렬을 단백질 2의 sliding window 좌표 전체에 적용 => 단백질 2가 단백질 1의 좌표계에 맞춰짐 
         
         return r, slide_window_2
 
+    ''' mass_weighted_fit() vs. fit_fixed_dom() 비교 
+        정렬에 사용하는 영역: mass_weighted_fit() - Fixed + Dynamic,       fit_fixed_dom() - Fixed만                
+        가중치             : mass_weighted_fit() - 도메인별 균등 총 가중치, fit_fixed_dom() - 별도 가중치 없음 '''
+
+    # 도메인 분할 타당성 검증 함수 
+    ''' External motion과 Internal motion의 비율을 계산 
+        도메인 내부 변형보다 외부적인 움직임이 더 커야 한다는 논리
+        Internal motion: 도메인 내부에서 발생하는 구조적 변형 e.g., 도메인이 변형되거나, 잔기 사이의 상대적인 위치가 변형 
+        External motion: 도메인이 다른 도메인에 대해 이동하거나 회전하는 운동 '''
     def check_ratios(self, transformed_protein, dynamic_domain: Domain, fixed_domain: Domain):
         """
         Checks the ratio of external to internal domain movements of each fixed-connected domain pairs.
@@ -652,29 +672,38 @@ class Clusterer:
         :param fixed_domain: The fixed domain
         :return:
         """
+        # 고정 도메인의 원래 구조와 변환된 구조를 중첩 
         # Superimpose the fixed domain of the original protein onto the mass-weighted fitted protein
         fixed_domain_r: gemmi.SupResult = self.superimpose_domain(transformed_protein, fixed_domain)
-        fixed_domain_num_atoms = fixed_domain.num_residues * len(self.atoms_to_use)
+        fixed_domain_num_atoms = fixed_domain.num_residues * len(self.atoms_to_use) # 고정 도메인의 원자 개수 
 
+        # 고정 도메인의 internal motion, external motion 
         # Calculate the internal and external motions
-        fixed_domain_int_msf = self.calc_domain_int_msf(fixed_domain_num_atoms, fixed_domain_r)
-        fixed_domain_ext_msf = self.calc_domain_ext_msf(fixed_domain, fixed_domain_r)
+        fixed_domain_int_msf = self.calc_domain_int_msf(fixed_domain_num_atoms, fixed_domain_r) # internal motion 
+        fixed_domain_ext_msf = self.calc_domain_ext_msf(fixed_domain, fixed_domain_r) # external motion 
 
+        # 동적 도메인의 원래 구조와 변환된 구조를 중첩 
         # Same for the dynamic domain
         dynamic_domain_r: gemmi.SupResult = self.superimpose_domain(transformed_protein, dynamic_domain)
-        domain_num_atoms = dynamic_domain.num_residues * len(self.atoms_to_use)
-        connected_domain_int_msf = self.calc_domain_int_msf(domain_num_atoms, dynamic_domain_r)
-        connected_domain_ext_msf = self.calc_domain_ext_msf(dynamic_domain, dynamic_domain_r)
+        domain_num_atoms = dynamic_domain.num_residues * len(self.atoms_to_use) # 동적 도메인의 원자 개수 
 
+        # 동적 도메인의 internal motion, external motion 
+        connected_domain_int_msf = self.calc_domain_int_msf(domain_num_atoms, dynamic_domain_r) # internal motion 
+        connected_domain_ext_msf = self.calc_domain_ext_msf(dynamic_domain, dynamic_domain_r) # external motion 
+
+        # external motion / internal motion ratio 계산 
         ratio = self.calc_ext_int_ratio(fixed_domain_ext_msf, fixed_domain_int_msf, fixed_domain_num_atoms,
                                         connected_domain_ext_msf, connected_domain_int_msf, domain_num_atoms)
+        # 계산된 ratio가 최소 기준을 충족하지 않은 경우 => 거부 
         if ratio < self.ratio:
             print("Ratio below minimum criteria. Break.")
             return False
+        # 계산된 ratio가 최소 기준을 충족한 경우 => 동적 도메인 객체에 ratio를 저장
         else:
             dynamic_domain.ratio = ratio
             return True
 
+    # 도메인의 원래 구조와 변환된 구조 중첩 함수 
     def superimpose_domain(self, residue_span, domain: Domain, protein=1):
         """
         Superimposes each Protein domain's original residue atoms onto the transformed residue atoms
@@ -683,22 +712,28 @@ class Clusterer:
         :param protein: The ID of the Protein to be used to superimpose onto residue_span
         :return results: A list of gemmi.SupResult objects
         """
+        # 변수 초기화 
         # Get the original chain from the Protein that will be used to superimpose onto the target
-        protein: Protein = self.protein_1 if protein == 1 else self.protein_2
-        fitting_chain: gemmi.ResidueSpan = protein.get_slide_window_residues()
+        protein: Protein = self.protein_1 if protein == 1 else self.protein_2 # 단백질 1 또는 2 (여기서는 1로 지정됨)
+        fitting_chain: gemmi.ResidueSpan = protein.get_slide_window_residues() # 단백질의 sliding window 잔기 
         # Original residue atoms as the fitting
-        fitting_coords = []
+        fitting_coords = [] # 원래 구조의 좌표
         # The transformed residue atoms as the target
-        target_coords = []
-        for s in domain.segments:
-            for si in range(s[0], s[1] + 1):
-                for a in self.atoms_to_use:
-                    fitting_coords.append(fitting_chain[si][a][0].pos)
-                    target_coords.append(residue_span[si][a][0].pos)
+        target_coords = [] # 변환된 구조의 좌표
+
+        # 도메인의 잔기들의 원자 좌표 
+        for s in domain.segments: # segment 
+            for si in range(s[0], s[1] + 1): # 잔기 
+                for a in self.atoms_to_use: # 원자 
+                    fitting_coords.append(fitting_chain[si][a][0].pos) # 원래 구조의 원자 좌표 
+                    target_coords.append(residue_span[si][a][0].pos) # 변환된 구조의 원자 좌표 
+
+        # 원래 구조와 변환된 구조의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고) 
         # Superpose the domain residue atoms onto the target residue atoms
         r = gemmi.superpose_positions(target_coords, fitting_coords)
         return r
 
+    # 도메인의 internal motion 계산 함수 
     def calc_domain_int_msf(self, domain_atoms: int, r: gemmi.SupResult):
         """
         Calculates the domain's internal Mean Square Fluctuation
@@ -708,6 +743,7 @@ class Clusterer:
         """
         return (r.rmsd ** 2) * domain_atoms
 
+    # 도메인의 external motion 계산 함수 
     def calc_domain_ext_msf(self, domain, r, protein_id=1):
         """
         Calculates the domain's external Mean Square Fluctuation. The function first transforms the domain chain using
@@ -718,27 +754,34 @@ class Clusterer:
         :param protein_id: The ID of the Protein used
         :return:
         """
-        protein: Protein = self.protein_1 if protein_id == 1 else self.protein_2
-        slide_residues = protein.get_slide_window_residues()
-        original_chain: gemmi.Chain = gemmi.Chain(protein.chain_param)
-        transformed_chain: gemmi.Chain = gemmi.Chain(protein.chain_param)
-        for s in domain.segments:
-            for i in range(s[0], s[1]+1):
-                original_chain.add_residue(slide_residues[i])
-                transformed_chain.add_residue(slide_residues[i])
-        transformed_polymer: gemmi.ResidueSpan = transformed_chain.get_polymer()
+        # 변수 초기화 
+        protein: Protein = self.protein_1 if protein_id == 1 else self.protein_2 # 단백질 1 또는 2 (여기서는 1로 지정됨)
+        slide_residues = protein.get_slide_window_residues() # 단백질의 sliding window 잔기 
+        original_chain: gemmi.Chain = gemmi.Chain(protein.chain_param) # 원래 구조의 좌표 
+        transformed_chain: gemmi.Chain = gemmi.Chain(protein.chain_param) # 변환된 구조의 좌표 
+
+        # 도메인의 잔기들의 원자 좌표 
+        for s in domain.segments: # segment 
+            for i in range(s[0], s[1]+1): # 잔기 
+                original_chain.add_residue(slide_residues[i]) # 원래 구조의 잔기 
+                transformed_chain.add_residue(slide_residues[i]) # 변환된 구조의 잔기 
+        transformed_polymer: gemmi.ResidueSpan = transformed_chain.get_polymer() # 변환 행렬을 적용 
         transformed_polymer.transform_pos_and_adp(r.transform)
-        ext_msf = 0
-        for r in range(len(original_chain)):
-            for a in self.atoms_to_use:
-                atom_coords = np.asarray(original_chain[r][a][0].pos.tolist())
-                transformed_atom_coords = np.asarray(transformed_chain[r][a][0].pos.tolist())
-                disp_vec = atom_coords - transformed_atom_coords
-                sum_disp = np.sum(disp_vec ** 2)
-                ext_msf += sum_disp
+
+        # 원자별 변위 계산 
+        ext_msf = 0 # external motion 
+        # 원래 구조의 잔기를 순회 
+        for r in range(len(original_chain)): # 잔기 
+            for a in self.atoms_to_use: # 원자 
+                atom_coords = np.asarray(original_chain[r][a][0].pos.tolist()) # 원래 구조의 원자 좌표를 numpy 배열로 변환
+                transformed_atom_coords = np.asarray(transformed_chain[r][a][0].pos.tolist()) # 변환된 구조의 원자 좌표를 numpy 배열로 변환 
+                disp_vec = atom_coords - transformed_atom_coords # 원래 구조의 좌표 - 변환된 구조의 좌표 
+                sum_disp = np.sum(disp_vec ** 2) # 각 차이를 제곱하여 합산 
+                ext_msf += sum_disp # 누적 
 
         return ext_msf
 
+    # external motion / internal motion ratio 계산
     def calc_ext_int_ratio(self, fixed_ext, fixed_int, fixed_num_residues,
                            dynamic_ext, dynamic_int, dynamic_num_residues):
         """
@@ -751,11 +794,17 @@ class Clusterer:
         :param dynamic_num_residues: Number of residues in the dynamic domain
         :return:
         """
-        sum_exts = (fixed_ext/fixed_num_residues) + (dynamic_ext / dynamic_num_residues)
-        sum_ints = (fixed_int/fixed_num_residues) + (dynamic_int / dynamic_num_residues)
+        sum_exts = (fixed_ext/fixed_num_residues) + (dynamic_ext / dynamic_num_residues) # external motion / 원자 개수 를 합산 (num_residues라고 되어있지만 실제 호출에서는 num_atoms를 전달하고 있음)
+        sum_ints = (fixed_int/fixed_num_residues) + (dynamic_int / dynamic_num_residues) # internal motion / 원자 개수 를 합산 
         ratio = math.sqrt(sum_exts/sum_ints)
         return ratio
 
+    # 계층적 도메인 운동 검증 함수 
+    ''' 모든 도메인이 하나의 기준 도메인에 직접 연결되는 것은 아닐 수 있으므로 계층적 방식을 도입 
+        e.g., - Domain 0은 기준 도메인
+              - Domain 1은 Domain 0을 기준으로 움직임
+              - Domain 2는 Domain 1을 기준으로 움직임
+              이런 구조라면 Domain 2를 Domain 0과 직접 비교하는 것보다 Domain 1과 비교하는 것이 더 적절할 수 있음 '''
     def check_ratios_hierarchical(self, temp_domains):
         """
         Check ratios using hierarchical domain reference system
@@ -763,35 +812,42 @@ class Clusterer:
         """
         # Create hierarchical system for this set of domains
         hierarchy_system = HierarchicalDomainSystem(temp_domains)
-        analysis_pairs = hierarchy_system.get_analysis_pairs()
-        
+        analysis_pairs = hierarchy_system.get_analysis_pairs() # 분석할 도메인 쌍 
+
+        # 분석할 도메인 쌍이 없는 경우 => 성공으로 처리 
         if not analysis_pairs:
             print("No analysis pairs found - single domain or no connections")
             return True  # Single domain case
-        
-        all_ratios_met = True
+
+        # 변수 초기화 
+        all_ratios_met = True # 모든 도메인 쌍이 기준을 충족했는지 여부 
         ratios = []
-        
+
+        # 분석할 도메인 쌍들을 순회 
         for moving_domain_id, reference_domain_id in analysis_pairs:
-            moving_domain = temp_domains[moving_domain_id]
-            reference_domain = temp_domains[reference_domain_id]
+            moving_domain = temp_domains[moving_domain_id] # 동적 도메인 
+            reference_domain = temp_domains[reference_domain_id] # 고정 도메인 
             
             print(f"Analyzing Domain {moving_domain_id} relative to Domain {reference_domain_id}")
             
             # Perform mass-weighted fit between specific domain pair
             r, transformed_slide_window = self.mass_weighted_fit(moving_domain, reference_domain)
-            
+
+            # 도메인 분할 타당성 검증 
             # Check ratios for this specific pair
-            ratio_met = self.check_ratios(transformed_slide_window, moving_domain, reference_domain)
-            
+            ratio_met = self.check_ratios(transformed_slide_window, moving_domain, reference_domain) # External motion과 Internal motion의 비율을 계산 
+
+            # 분석 도메인 쌍들 중 하나라도 충족하지 않는 경우 => 실패 
             if not ratio_met:
                 print(f"Ratio not met for Domain {moving_domain_id} relative to Domain {reference_domain_id}")
                 all_ratios_met = False
                 break
+            # 분석 도메인 쌍들 모두 충족한 경우 => 성공, ratio 저장 
             else:
                 print(f"Ratio satisfied: {moving_domain.ratio:.3f}")
                 ratios.append(moving_domain.ratio)
-        
+
+        # 분석 도메인 쌍들 모두 충족한 경우 => 객체에 계층 구조와 분석 도메인 쌍들 저장 
         # Store the hierarchy system for later use
         if all_ratios_met:
             self.hierarchy_system = hierarchy_system
@@ -799,13 +855,16 @@ class Clusterer:
         
         return all_ratios_met
 
+    # 계층의 최상위 도메인 반환 함수 
     def get_hierarchical_fixed_domain(self):
         """
         Get the global reference domain from hierarchy (first in hierarchy)
         This replaces the single fixed domain for global operations
         """
+        # hierarchy_system에 객체가 있는 경우 => 첫 번째 도메인을 반환 
         if hasattr(self, 'hierarchy_system') and self.hierarchy_system:
             return self.hierarchy_system.domain_hierarchy[0]
+        # hierarchy_system에 객체가 없는 경우 => find_fixed_domain() 방식을 사용 
         else:
             # Fallback to original method
             return self.find_fixed_domain(self.domains)
