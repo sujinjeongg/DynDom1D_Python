@@ -319,7 +319,7 @@ class Clusterer:
                     )
                 continue
 
-            # 도메인 간 운동 관계가 타당한 경우 => 
+            # 도메인 간 운동 관계가 타당한 경우 => 값들 저장 
             else:
                 # The first time that a k value produces valid domains for all clusters, set it to true
                 self.valid_k = self.current_k # 최종적으로 유효한 k 
@@ -810,26 +810,27 @@ class Clusterer:
         Check ratios using hierarchical domain reference system
         Replace the existing single-fixed-domain ratio checking
         """
+        # 변수 초기화 
         # Create hierarchical system for this set of domains
-        hierarchy_system = HierarchicalDomainSystem(temp_domains)
+        hierarchy_system = HierarchicalDomainSystem(temp_domains) # 계층 객체 생성 
         analysis_pairs = hierarchy_system.get_analysis_pairs() # 분석할 도메인 쌍 
+        all_ratios_met = True # 모든 도메인 쌍이 기준을 충족했는지 여부 
+        ratios = []
 
         # 분석할 도메인 쌍이 없는 경우 => 성공으로 처리 
         if not analysis_pairs:
             print("No analysis pairs found - single domain or no connections")
             return True  # Single domain case
 
-        # 변수 초기화 
-        all_ratios_met = True # 모든 도메인 쌍이 기준을 충족했는지 여부 
-        ratios = []
-
         # 분석할 도메인 쌍들을 순회 
         for moving_domain_id, reference_domain_id in analysis_pairs:
+            # 변수 초기화 
             moving_domain = temp_domains[moving_domain_id] # 동적 도메인 
-            reference_domain = temp_domains[reference_domain_id] # 고정 도메인 
+            reference_domain = temp_domains[reference_domain_id] # reference 도메인 
             
             print(f"Analyzing Domain {moving_domain_id} relative to Domain {reference_domain_id}")
-            
+
+            # 질량 가중 구조 정렬  
             # Perform mass-weighted fit between specific domain pair
             r, transformed_slide_window = self.mass_weighted_fit(moving_domain, reference_domain)
 
@@ -855,16 +856,16 @@ class Clusterer:
         
         return all_ratios_met
 
-    # 계층의 최상위 도메인 반환 함수 
+    # 최상위 계층 도메인 반환 함수 
     def get_hierarchical_fixed_domain(self):
         """
         Get the global reference domain from hierarchy (first in hierarchy)
         This replaces the single fixed domain for global operations
         """
-        # hierarchy_system에 객체가 있는 경우 => 첫 번째 도메인을 반환 
+        # 계층 객체가 있고, 계층이 있는 경우 => 첫 번째 도메인을 반환 
         if hasattr(self, 'hierarchy_system') and self.hierarchy_system:
             return self.hierarchy_system.domain_hierarchy[0]
-        # hierarchy_system에 객체가 없는 경우 => find_fixed_domain() 방식을 사용 
+        # 계층 객체가 없거나, 계층이 없는 경우 => find_fixed_domain() 방식을 사용 
         else:
             # Fallback to original method
             return self.find_fixed_domain(self.domains)
