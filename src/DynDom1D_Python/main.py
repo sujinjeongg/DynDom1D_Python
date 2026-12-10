@@ -143,11 +143,11 @@ class Engine:
             # screws = self.determine_domains_screw_axis()
             screws = self.determine_domains_screw_axis_hierarchical()
 
-            # 
+            # 계층적 굽힘 잔기 식별 (함수 내부에 굽힘 잔기 식별 함수 호출 있음)
             # self.determine_bending_residues()
             self.determine_bending_residues_hierarchical()
             
-
+            # 최종 pdb 파일 생성 
             FileMngr.write_final_output_pdb(
                 self.output_path,
                 self.protein_1,
@@ -157,26 +157,29 @@ class Engine:
                 self.protein_2.utilised_residues_indices
             )
 
+            # PYMOL script 생성 
             try:
                 result = FileMngr.write_complete_pymol_script(
                     self.output_path, self.protein_1, self.protein_2.name,
                     self.protein_2.chain_param, self.clusterer.domains,
-                    self.clusterer.analysis_pairs, self.clusterer.get_hierarchical_fixed_domain(),
-                    self.bending_residues_indices, self.window,
-                    getattr(self.clusterer, 'pair_specific_screw_results', None)  # Pass pair-specific results
+                    self.clusterer.analysis_pairs, self.clusterer.get_hierarchical_fixed_domain(), # 최상위 계층 도메인 
+                    self.bending_residues_indices, self.window, # 굽힘 잔기들 index 목록 
+                    getattr(self.clusterer, 'pair_specific_screw_results', None)  # Pass pair-specific results # 도메인 쌍별 회전축 계산 결과
                 )
             except Exception as e:
                 print(f"ERROR in write_complete_pymol_script: {e}")
                 import traceback
                 traceback.print_exc()
+
+            # 분석 결과 파일 생성 
             FileMngr.write_w5_info_file_with_closure(
                 self.output_path, self.protein_1.name, self.protein_1.chain_param,
                 self.protein_2.name, self.protein_2.chain_param, self.window, self.domain,
                 self.ratio, self.atoms_to_use, self.clusterer.domains,
-                self.clusterer.analysis_pairs, self.clusterer.get_hierarchical_fixed_domain(),
+                self.clusterer.analysis_pairs, self.clusterer.get_hierarchical_fixed_domain(), # 최상위 계층 도메인 
                 self.protein_1, 
                 getattr(self.clusterer, 'pair_specific_screw_results', None),
-                self.bending_residues_indices
+                self.bending_residues_indices # 굽힘 잔기들 index 목록 
             )
             running = False
         return True
@@ -1191,7 +1194,7 @@ class Engine:
         return r
 
     # 계층적 굽힘 잔기 식별 함수 
-    # 고정 도메인과 동적 도메인 사이에서 굽힘이 발생하는 잔기들을 식별하는 함수 
+    # reference 도메인과 동적 도메인 사이에서 굽힘이 발생하는 잔기들을 식별하는 함수 
     def determine_bending_residues_hierarchical(self):
             """
             Modified bending residue determination using hierarchical references
@@ -1204,16 +1207,17 @@ class Engine:
             # Calculate bending residues for each domain pair
             all_bending_residues = {} # 계층적 굽힘 잔기들 목록 
 
-            # 분석할 도메인 쌍 # (동적 도메인, reference 도메인)
+            # 분석할 도메인 쌍들을 순회 # 도메인 쌍: (동적 도메인, reference 도메인)
             for moving_domain_id, reference_domain_id in self.clusterer.analysis_pairs:
                 # 변수 초기화 
                 moving_domain = self.clusterer.domains[moving_domain_id] # 동적 도메인 
                 reference_domain = self.clusterer.domains[reference_domain_id] # reference 도메인 
-                bending_residues = self.analyze_bending_residues_for_pair(moving_domain, reference_domain)
-            
+                bending_residues = self.analyze_bending_residues_for_pair(moving_domain, reference_domain) # 도메인 쌍의 굽힘 잔기 식별
+
+                # 계층적 굽힘 잔기들이 있는 경우 => 계층적 굽힘 잔기들 목록에 저장 
                 if bending_residues:
                     all_bending_residues[moving_domain_id] = bending_residues
-                    moving_domain.bend_res = bending_residues
+                    moving_domain.bend_res = bending_residues # 동적 도메인 객체에 저장 
         
             # Store all bending residues
             self.bending_residues_indices = all_bending_residues
@@ -1271,9 +1275,9 @@ class Engine:
         moving_inv_covar = np.linalg.inv(moving_covar)
         
         # Find connecting segments between domains
-        bend_res_set = set() # 굽힘 잔기들 목록 
+        bend_res_set = set() # 계층적 굽힘 잔기들 목록 
 
-        # 굽힘 잔기들 식별 
+        # 계층적 굽힘 잔기들 식별 
         # reference 도메인과 동적 도메인이 연결되는 경계 부분에서 시작해 안쪽으로 탐색
         # Get indices for boundary analysis
         moving_prev_indices = moving_segments[:, 0] - 1 # 동적 도메인 이전 잔기 index
@@ -1320,12 +1324,12 @@ class Engine:
         # 1. Go backwards through reference domain residues
         for segment_ind in ref_next_is_moving_ind:
             segment = reference_segments[segment_ind] # reference 도메인의 segment
-            bend_res_set.add(segment[1]) # reference 도메인의 segment의 끝 index를 굽힘 잔기들 목록에 저장 
+            bend_res_set.add(segment[1]) # reference 도메인의 segment의 끝 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
                 centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ reference_inv_covar @ centered_vec) # Q-value 
                 
-                # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
+                # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
                 if q_value > q_variance:
                     bend_res_set.add(i)
                 # Q-value <= 기준 인 경우 => 탐색 종료
@@ -1336,12 +1340,12 @@ class Engine:
         # 2. Go forwards through moving domain residues
         for segment_ind in moving_prev_is_ref_ind:
             segment = moving_segments[segment_ind] # 동적 도메인의 segment 
-            bend_res_set.add(segment[0]) # 동적 도메인의 segment의 시작 index를 굽힘 잔기들 목록에 저장 
+            bend_res_set.add(segment[0]) # 동적 도메인의 segment의 시작 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[0], segment[1] + 1): # 시작 index부터 끝 index로 순차 탐색
                 centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ moving_inv_covar @ centered_vec) # Q-value 
 
-                # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
+                # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
                 if q_value > q_variance:
                     bend_res_set.add(i)
                 # Q-value <= 기준 인 경우 => 탐색 종료
@@ -1352,12 +1356,12 @@ class Engine:
         # 3. Go forwards through reference domain residues
         for segment_ind in ref_prev_is_moving_ind:
             segment = reference_segments[segment_ind] # reference 도메인의 segment 
-            bend_res_set.add(segment[0]) # reference 도메인의 segment의 시작 index를 굽힘 잔기들 목록에 저장 
+            bend_res_set.add(segment[0]) # reference 도메인의 segment의 시작 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[0], segment[1] + 1):  # 시작 index부터 끝 index로 순차 탐색 
                 centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ reference_inv_covar @ centered_vec) # Q-value 
 
-                 # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
+                 # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
                 if q_value > q_variance:
                     bend_res_set.add(i)
                 # Q-value <= 기준 인 경우 => 탐색 종료
@@ -1368,12 +1372,12 @@ class Engine:
         # 4. Go backwards through moving domain residues
         for segment_ind in moving_next_is_ref_ind:
             segment = moving_segments[segment_ind] # 동적 도메인의 segment 
-            bend_res_set.add(segment[1]) # 동적 도메인의 segment의 끝 index를 굽힘 잔기들 목록에 저장
+            bend_res_set.add(segment[1]) # 동적 도메인의 segment의 끝 index를 계층적 굽힘 잔기들 목록에 저장
             for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
                 centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ moving_inv_covar @ centered_vec) # Q-value 
 
-                # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
+                # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
                 if q_value > q_variance:
                     bend_res_set.add(i)
                 # Q-value <= 기준 인 경우 => 탐색 종료
