@@ -326,7 +326,7 @@ class Clusterer:
                 self.domains = temp_domains # 최종적으로 유효한 도메인들 
                 
                 # Store the hierarchical fixed domain (primary reference)
-                self.fixed_domain = self.get_hierarchical_fixed_domain()
+                self.fixed_domain = self.get_hierarchical_fixed_domain() # 고정 도메인 = 최상위 계층 도메인 
                 
                 self.segments = temp_segments # 최종적으로 유효한 잔기 segment들 
                 self.valid_domains_found = True
