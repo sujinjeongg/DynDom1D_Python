@@ -79,7 +79,7 @@ class HierarchicalDomainSystem:
         hierarchy = []
 
         # 도메인 목록 집합들을 순회 
-        while remaining_domains: # 모든 도메인들을 처리할 떄까지 
+        while remaining_domains: # 모든 도메인들을 처리할 때까지 
             # Find domains with maximum connectivity among remaining domains
             max_connectivity = -1 # 최대 연결 개수 
             candidates = [] # 후보 도메인 목록 

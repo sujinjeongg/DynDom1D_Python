@@ -53,8 +53,9 @@ class Clusterer:
         # The domain ID number determining which domain will be the fixed point
         self.fixed_domain = None 
         self.clusterer_status = 1 # 클러스터링 진행 상태 
+                                  # 1: max_k까지 끝난 상태 / 0: 유효 결과를 얻고 중단한 상태 / -1: 실패하여 window 크기를 +2 증가시켜 재시도해야 하는 상태 
         # This condition determines whether a k-value cluster is valid based on number of residues
-        self.valid_cluster_found = False # 최소 크기를 만족하는 클러스터를 발견했는지 
+        self.valid_cluster_found = False # 최소 크기를 충족하는 클러스터를 발견했는지 
         # This condition determines whether a valid cluster contains domains that have valid domain pair ratio
         self.valid_domains_found = False # 유효한 도메인을 발견했는지 
 
@@ -90,7 +91,7 @@ class Clusterer:
             # Obtain the segments from the KMeans labels.
             # The segments' indices are from the slide windowed residues. So the first and last few indices are not included.
             temp_segments, cluster_residues_small = self.determine_segments() # K-means가 클러스터링한 라벨을 잔기 순서와 연결해 연속된 구간을 찾음 (서열상 떨어진 잔기들이 같은 클러스터에 포함될 수 있기 때문)
-                                                                              # temp_segments: , cluster_residues_small: 각 클러스터에 포함된 잔기 수가 최소 기준보다 작은지 여부  
+                                                                              # temp_segments: {클러스터 id: [[시작 index, 끝 index], ...]} , cluster_residues_small: 클러스터의 잔기 개수가 최소 기준보다 작은지 여부
 
             # 로그 변수 설정 
             # Prepare variables for logging
@@ -138,7 +139,7 @@ class Clusterer:
                     )
                 return
 
-            # 잔기 수가 최소 기준보다 작은 클러스터가 존재하고, 이전 반복에서 유효한 도메인이 발견되지 않은 경우 => k 값을 증가시켜 클러스터링  
+            # 잔기 수가 최소 기준보다 작은 클러스터가 존재하고, 이전 반복에서 유효한 클러스터가 발견되지 않은 경우 => k 값을 증가시켜 클러스터링  
             if cluster_residues_small and not self.valid_cluster_found:
                 # If there are no previous iterations where domains have been found yet, skip to the next k value
                 print("Found cluster with number of residues smaller than minimum domain size. Going to next k value")
@@ -473,7 +474,7 @@ class Clusterer:
 
         # Iterate through each label
         for i in range(len(self.k_means_results.labels_)):
-            # 다음 라벨 != 현재 라벨인 경우 => 배열에 저장하고, 다음 segment로 이동 
+            # i번째 라벨 != 현재 라벨인 경우 => 배열에 저장하고, 다음 segment로 이동 
             # e.g., labels = [0, 0, 0, 1, 1] 일 때, segment 0~2를 저장하고, segment 시작 index 업데이트 
             # When the label is not equal to the checker, it means the segment ends there and a new segment is to be
             # created.
@@ -486,9 +487,9 @@ class Clusterer:
 
                 # 변수 업데이트 
                 # Set the label checker with the new label found
-                current_label_to_check = self.k_means_results.labels_[i] # segment 시작 index 업데이트 
+                current_label_to_check = self.k_means_results.labels_[i] # 현재 라벨 업데이트 
                 # Reset the segment's start index
-                start_index = i
+                start_index = i # segment 시작 index 업데이트 
             end_index = i
 
             # 마지막 라벨 처리 
@@ -499,7 +500,7 @@ class Clusterer:
                 segment_indices[current_label_to_check] = temp
                 # segment_indices[current_element_to_check].append((start_index, i))
 
-        # 클러스터가 잔기 개수의 최소 기준을 만족하는지 검사 
+        # 클러스터가 잔기 개수의 최소 기준을 충족하는지 검사 
         cluster_residues_too_little = False
         # segment들을 순회 
         # Checks whether each cluster's total residues have minimum domain size. If a cluster is less than minimum
@@ -507,7 +508,7 @@ class Clusterer:
         for indices in segment_indices.values():
             num_residues = indices[:, 1] + 1 - indices[:, 0] # segment의 잔기 개수 
             if sum(num_residues) < 20:
-                cluster_residues_too_little = True
+                cluster_residues_too_little = True # 클러스터의 잔기 개수가 최소 기준보다 작은지 여부
                 break
 
         return segment_indices, cluster_residues_too_little
@@ -612,7 +613,7 @@ class Clusterer:
                     coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 원자 좌표 
                     weights.append(fixed_weight) # 고정 도메인의 가중치 
 
-        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         # The superposition result of Protein 2 fitting onto Protein 1
         r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2, weights)
         slide_window_2.transform_pos_and_adp(r.transform) # 계산된 변환 행렬을 단백질 2의 sliding window 좌표 전체에 적용 => 단백질 2가 단백질 1의 좌표계에 맞춰짐 
@@ -647,7 +648,7 @@ class Clusterer:
                     coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 원자 좌표 
                     coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 원자 좌표 
 
-        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고) 
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고) 
         # The superposition result of Protein 2's fixed domain fitting onto Protein 1's fixed domain
         # This transformation will be applied to the ENTIRE Protein 2 slide window
         r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2) # 이 함수에서는 weights 전달 안 함 
@@ -672,7 +673,7 @@ class Clusterer:
         :param fixed_domain: The fixed domain
         :return:
         """
-        # 고정 도메인의 원래 구조와 변환된 구조를 중첩 
+        # '단백질 1에 맞춰 정렬된 단백질 2'에 맞춰 단백질 1의 고정 도메인(reference 도메인)을 중첩 
         # Superimpose the fixed domain of the original protein onto the mass-weighted fitted protein
         fixed_domain_r: gemmi.SupResult = self.superimpose_domain(transformed_protein, fixed_domain)
         fixed_domain_num_atoms = fixed_domain.num_residues * len(self.atoms_to_use) # 고정 도메인의 원자 개수 
@@ -682,7 +683,7 @@ class Clusterer:
         fixed_domain_int_msf = self.calc_domain_int_msf(fixed_domain_num_atoms, fixed_domain_r) # internal motion 
         fixed_domain_ext_msf = self.calc_domain_ext_msf(fixed_domain, fixed_domain_r) # external motion 
 
-        # 동적 도메인의 원래 구조와 변환된 구조를 중첩 
+        # '단백질 1에 맞춰 정렬된 단백질 2'에 맞춰 단백질 1의 동적 도메인을 중첩 
         # Same for the dynamic domain
         dynamic_domain_r: gemmi.SupResult = self.superimpose_domain(transformed_protein, dynamic_domain)
         domain_num_atoms = dynamic_domain.num_residues * len(self.atoms_to_use) # 동적 도메인의 원자 개수 
@@ -703,7 +704,7 @@ class Clusterer:
             dynamic_domain.ratio = ratio
             return True
 
-    # 도메인의 원래 구조와 변환된 구조 중첩 함수 
+    # '단백질 1에 맞춰 정렬된 단백질 2'에 맞춰 단백질 1의 도메인을 중첩하는 함수
     def superimpose_domain(self, residue_span, domain: Domain, protein=1):
         """
         Superimposes each Protein domain's original residue atoms onto the transformed residue atoms
@@ -717,18 +718,17 @@ class Clusterer:
         protein: Protein = self.protein_1 if protein == 1 else self.protein_2 # 단백질 1 또는 2 (여기서는 1로 지정됨)
         fitting_chain: gemmi.ResidueSpan = protein.get_slide_window_residues() # 단백질의 sliding window 잔기 
         # Original residue atoms as the fitting
-        fitting_coords = [] # 원래 구조의 좌표
+        fitting_coords = [] # 단백질 1의 도메인의 원자 좌표들 목록 
         # The transformed residue atoms as the target
-        target_coords = [] # 변환된 구조의 좌표
-
-        # 도메인의 잔기들의 원자 좌표 
+        target_coords = [] # '단백질 1에 맞춰 정렬된 단백질 2'의 원자 좌표들 목록 
+        # 원자 좌표 
         for s in domain.segments: # segment 
             for si in range(s[0], s[1] + 1): # 잔기 
                 for a in self.atoms_to_use: # 원자 
-                    fitting_coords.append(fitting_chain[si][a][0].pos) # 원래 구조의 원자 좌표 
-                    target_coords.append(residue_span[si][a][0].pos) # 변환된 구조의 원자 좌표 
+                    fitting_coords.append(fitting_chain[si][a][0].pos) # 단백질 1의 도메인의 원자 좌표들 목록에 추가 
+                    target_coords.append(residue_span[si][a][0].pos) # '단백질 1에 맞춰 정렬된 단백질 2'의 원자 좌표들 목록에 추가
 
-        # 원래 구조와 변환된 구조의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고) 
+        # '단백질 1에 맞춰 정렬된 단백질 2'와 단백질 1의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고) 
         # Superpose the domain residue atoms onto the target residue atoms
         r = gemmi.superpose_positions(target_coords, fitting_coords)
         return r
@@ -823,7 +823,7 @@ class Clusterer:
             return True  # Single domain case
 
         # 분석할 도메인 쌍들을 순회 
-        for moving_domain_id, reference_domain_id in analysis_pairs:
+        for moving_domain_id, reference_domain_id in analysis_pairs: # 도메인 쌍: (동적 도메인, reference 도메인)
             # 변수 초기화 
             moving_domain = temp_domains[moving_domain_id] # 동적 도메인 
             reference_domain = temp_domains[reference_domain_id] # reference 도메인 
@@ -838,12 +838,12 @@ class Clusterer:
             # Check ratios for this specific pair
             ratio_met = self.check_ratios(transformed_slide_window, moving_domain, reference_domain) # External motion과 Internal motion의 비율을 계산 
 
-            # 분석 도메인 쌍들 중 하나라도 충족하지 않는 경우 => 실패 
+            # 도메인 분할 타당성을 충족하지 않는 경우 => 실패 
             if not ratio_met:
                 print(f"Ratio not met for Domain {moving_domain_id} relative to Domain {reference_domain_id}")
                 all_ratios_met = False
                 break
-            # 분석 도메인 쌍들 모두 충족한 경우 => 성공, ratio 저장 
+            # 도메인 분할 타당성을 충족한 경우 => 성공, ratio 저장 
             else:
                 print(f"Ratio satisfied: {moving_domain.ratio:.3f}")
                 ratios.append(moving_domain.ratio)

@@ -8,7 +8,7 @@
         get_atoms_indices(), check_sequence_identity()
         비교 가능한 잔기와 원자 index 확보
     4. 전체 구조 정렬 및 sliding window 분석
-        Superposition / Kabsch alignment
+        Superposition / QCP alignment
         국소 영역별 회전 행렬과 평행이동 벡터 계산
     5. 회전 행렬 → 회전 벡터 변환
         Rotation vector
@@ -136,7 +136,7 @@ class Engine:
                         reason="Clustering failed, trying larger window"
                     )
                 
-                self.window += 2
+                self.window += 2  # window 크기 + 2 증가 
                 continue
 
             # 계층적 회전축 계산 
@@ -336,7 +336,7 @@ class Engine:
         fitted_protein_polymer = self.fitted_protein_2.get_polymer() # 단백질 2의 잔기들  
         ptype = fitted_protein_polymer.check_polymer_type() 
 
-        # 단백질 1와 단백질 2의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1와 단백질 2의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         self.chain_superimpose_result: gemmi.SupResult = gemmi.calculate_superposition(self.protein_1.get_polymer(),
                                                                                        fitted_protein_polymer,
                                                                                        ptype, gemmi.SupSelect.MainChain)
@@ -383,7 +383,7 @@ class Engine:
                     target_protein_polymer_atoms_pos.append(target_protein_polymer[target_index][a][0].pos) # 사용할 단백질 2의 잔기의 원자 좌표를 목록에 추가 (전체 단백질 구조 정렬이 완료된 단백질 2)
                     # target_protein_polymer_atoms_pos.append(target_protein_polymer[i].sole_atom(a).pos)
 
-            # 단백질 2의 현재 window 내 잔기들의 원자들을 단백질 1에 맞춰 국소 정렬 (전체 단백질 구조 정렬이 완료된 단백질 2) # kabsch 알고리즘 (README 부연 설명 참고)
+            # 단백질 2의 현재 window 내 잔기들의 원자들을 단백질 1에 맞춰 국소 정렬 (전체 단백질 구조 정렬이 완료된 단백질 2) # QCP 알고리즘 (README 부연 설명 참고)
             # Superimpose the atoms and append the result to list
             self.slide_window_superimpose_results.append(gemmi.superpose_positions(target_protein_polymer_atoms_pos,
                                                                                    fitting_protein_polymer_atoms_pos))
@@ -438,7 +438,7 @@ class Engine:
         2. 동적 도메인 추출
            비교 대상인 동적 도메인의 잔기들을 각각 추출
         3. 동적 도메인 정렬
-           Protein 1의 동적 도메인을 변환된 Protein 2의 동적 도메인에 Kabsch 기반 정렬
+           Protein 1의 동적 도메인을 변환된 Protein 2의 동적 도메인에 QCP 기반 정렬
         4. 회전 및 변위 계산
            회전 행렬을 회전 벡터로 변환하고 원자 좌표의 변위 계산
         5. Screw Axis 계산
@@ -530,7 +530,7 @@ class Engine:
                                           np.array([x3, y3, z3]),
                                           np.array([x4, y4, z4])]'''
 
-            # 단백질 1의 동적 도메인과 '고정 도메인 정렬 변환이 적용된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+            # 단백질 1의 동적 도메인과 '고정 도메인 정렬 변환이 적용된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
             # Fit Protein 1 dynamic domain onto Transformed Protein 2 dynamic domain
             r: gemmi.SupResult = gemmi.calculate_superposition(transformed_protein_2_domain_polymer,
                                                                 transformed_protein_1_domain_polymer, 
@@ -894,7 +894,7 @@ class Engine:
                     coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 sliding window의 i번째 잔기의 이름이 a인 원자 좌표 
                     coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 sliding window의 i번째 잔기의 이름이 a인 원자 좌표 
 
-        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2) 
         return r
 
@@ -1061,7 +1061,7 @@ class Engine:
                 transformed_protein_1_domain_polymer[i][self.atoms_to_use[0]][0].pos.z
             ]))
 
-        # 단백질 1의 동적 도메인과 '고정 도메인 정렬 변환이 적용된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1의 동적 도메인과 '고정 도메인 정렬 변환이 적용된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         # Fit moving domain of protein 1 onto moving domain of protein 2
         r = gemmi.calculate_superposition(
             transformed_protein_2_domain_polymer,
@@ -1189,7 +1189,7 @@ class Engine:
                     coords_1.append(slide_window_1[i][a][0].pos) # 단백질 1의 sliding window의 잔기들 좌표 목록에 추가 
                     coords_2.append(slide_window_2[i][a][0].pos) # 단백질 2의 sliding window의 잔기들 좌표 목록에 추가 
 
-        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - Kabsch 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1과 2의 잔기 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         r = gemmi.superpose_positions(coords_1, coords_2)
         return r
 

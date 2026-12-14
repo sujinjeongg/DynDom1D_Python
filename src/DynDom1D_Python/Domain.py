@@ -1,4 +1,4 @@
-''' 도메인 객체 정의 - 초기화, 도메인에 잔기 segment 추가 함수 '''
+''' 도메인 객체 정의 - 초기화, 도메인에 잔기 segment 추가, 도메인의 잔기 계수 계산 함수 '''
 
 import numpy as np
 
@@ -18,7 +18,7 @@ class Domain:
         self.fit_result = None # 도메인에 대한 구조 정합 결과 
         self.ratio = 0
         self.rot_angle = None # 도메인의 회전 각도 
-        self.screw_axis = None # 도메인의 나사축 (회전이 발생하는 축)
+        self.screw_axis = None # 도메인의 회전축의 단위 벡터 
         self.translation = 0 # 도메인의 축 방향 이동량 
         self.disp_vec = None # 도메인의 변위 벡터 
         self.point_on_axis = None # 나사축 위의 한 점 
