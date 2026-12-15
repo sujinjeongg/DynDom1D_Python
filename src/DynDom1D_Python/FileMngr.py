@@ -1,3 +1,8 @@
+''' 분석 결과 파일 생성 및 출력 
+    main.py가 분석한 회전축을 입력으로 받아 보고서에 쓸 값을 추가 계산
+    (두 도메인의 CA 무게중심을 잇는 선과 회전축 사이의 각도, 거리, closure %,
+    두 직선 사이의 최단 거리, mechanical hinge 결정, 점에서 직선까지의 수직 거리)'''
+
 import traceback
 import urllib.request
 import numpy as np
@@ -10,6 +15,7 @@ import math
 input_command_file_path = "data"
 DOMAIN_COLORS = ["blue", "red", "yellow", "pink", "cyan", "purple", "orange", "brown", "black", "white", "magenta", "violet", "indigo", "turquoise", "coral"]
 
+# data/command.txt 파싱 함수 
 def read_command_file():
     temp_dict = {}
     try:
@@ -34,7 +40,7 @@ def read_command_file():
         print(e)
     return temp_dict
 
-
+# 로컬에 PDB 파일이 없으면 RCSB PDB에서 다운 받는 함수 
 def check_pdb_exists(input_path, file_name):
     """
     Uses HTTPS request to make sure that the pdb file is in the directory
@@ -54,7 +60,7 @@ def check_pdb_exists(input_path, file_name):
             traceback.print_exc()
             print(e)
 
-
+# data/param.txt 파싱 함수 
 def read_param_file():
     temp_dict = {}
     try:
@@ -253,7 +259,6 @@ def write_arrows_pdb(output_path, base_name, analysis_pairs, domains, protein_1,
         traceback.print_exc()
         return None
     
-    
 def _create_arrow_atoms_hierarchical_with_data(screw_axis, point_on_axis, rot_angle, arrow_index, start_atom_id, protein_coordinates):
     """
     Create PDB atom lines for an arrow using provided screw axis data
@@ -354,7 +359,6 @@ def _read_protein_coordinates(pdb_file):
         print(f"Error reading protein coordinates: {e}")
     
     return np.array(coordinates) if coordinates else np.array([])
-
 
 def _calculate_arrow_length(screw_axis, point_on_axis, protein_coordinates):
     """Calculate appropriate arrow length like axleng.f does"""
@@ -880,121 +884,152 @@ def _generate_arrow_commands(domains, fixed_domain_id, arrow_pdb_name, output_pa
     
     return commands
 
+# 두 도메인의 무게중심을 잇는 선과 회전축 사이의 각도, 거리, closure % 계산 함수 
 def calculate_closure_motion(moving_domain, reference_domain, screw_axis, point_on_axis, protein_1):
     """
     Determines angle between screw axis and line joining domain centers of mass
     """
+    # 변수 초기화 
     # Get slide window residues
-    slide_residues = protein_1.get_slide_window_residues()
+    slide_residues = protein_1.get_slide_window_residues() # 단백질 1의 sliding window 잔기들
     
+    # reference 도메인의 무게중심 계산 
     # Calculate center of mass for reference domain (using CA atoms)
-    ref_coords = []
-    for segment in reference_domain.segments:
-        for i in range(segment[0], segment[1] + 1):
-            if 'CA' in slide_residues[i]:
-                ca_pos = slide_residues[i]['CA'][0].pos
+    ref_coords = [] # reference 도메인의 CA 원자 좌표들 목록 
+    # reference 도메인의 segment들을 순회 
+    for segment in reference_domain.segments: # segment 
+        for i in range(segment[0], segment[1] + 1): # 잔기 
+            if 'CA' in slide_residues[i]: # CA 
+                ca_pos = slide_residues[i]['CA'][0].pos # CA 원자 좌표 
                 ref_coords.append([ca_pos.x, ca_pos.y, ca_pos.z])
-    
-    ref_com = np.mean(ref_coords, axis=0)
-    
+
+    # reference 도메인의 CA 원자 좌표들의 평균 계산 
+    ref_com = np.mean(ref_coords, axis=0) 
+
+    # 동적 도메인의 무게중심 계산 
     # Calculate center of mass for moving domain (using CA atoms)
-    mov_coords = []
-    for segment in moving_domain.segments:
-        for i in range(segment[0], segment[1] + 1):
-            if 'CA' in slide_residues[i]:
-                ca_pos = slide_residues[i]['CA'][0].pos
+    mov_coords = [] # 동적 도메인의 CA 원자 좌표들 목록 
+    # 동적 도메인의 segment들을 순회 
+    for segment in moving_domain.segments: # segment 
+        for i in range(segment[0], segment[1] + 1): # 잔기 
+            if 'CA' in slide_residues[i]: # CA 
+                ca_pos = slide_residues[i]['CA'][0].pos # CA 원자 좌표
                 mov_coords.append([ca_pos.x, ca_pos.y, ca_pos.z])
-    
+
+    # 동적 도메인의 CA 원자 좌표들의 평균 계산 
     mov_com = np.mean(mov_coords, axis=0)
-    
+
+    # 두 도메인의 무게중심을 연결하는 벡터 계산 
     # Unit vector between centers of mass
-    cm_vector = mov_com - ref_com
-    cm_distance = np.linalg.norm(cm_vector)
-    
-    if cm_distance < 1e-6:  # Avoid division by zero
+    cm_vector = mov_com - ref_com # 두 도메인의 무게중심을 연결하는 벡터 # reference 도메인에서 동적 도메인 방향으로 향하는 벡터 
+    cm_distance = np.linalg.norm(cm_vector) # 두 도메인의 무게중심의 거리
+
+    # 두 도메인의 무게중심의 거리 < 1e-6 인 경우 => 0 반환 
+    if cm_distance < 1e-6:  # Avoid division by zero # 거의 동일한 위치
         return 0.0, 0.0, 0.0
-    
+
+    # 두 도메인의 무게중심을 연결하는 벡터 정규화 
     unit_cm_vector = cm_vector / cm_distance
-    
+
+    # 회전축 정규화 
     # Normalize screw axis
     unit_screw_axis = screw_axis / np.linalg.norm(screw_axis)
-    
+
+    # 무게중심 연결선과 회전축 사이의 각도 계산 
     # Calculate angle between screw axis and center-of-mass line
-    dot_product = np.dot(unit_screw_axis, unit_cm_vector)
+    dot_product = np.dot(unit_screw_axis, unit_cm_vector) # (회전축의 방향 벡터, 두 도메인의 무게중심을 연결하는 방향 벡터) 내적
     # Clamp to valid range for acos
     dot_product = max(-1.0, min(1.0, dot_product))
-    
-    axis_angle = math.acos(abs(dot_product))  # Use abs to get acute angle
-    axis_angle_degrees = math.degrees(axis_angle)
-    
+    axis_angle = math.acos(abs(dot_product))  # Use abs to get acute angle # 절댓값
+    ''' e.g., 회전축: 오른쪽 방향, 무게중심 연결선: 왼쪽 방향 이라면, 벡터 사이의 각도는 180도지만, 실제 두 직선의 방향 관계는 평행이므로,
+              절댓값을 사용해서 항상 0~90도의 예각을 구함 '''
+    axis_angle_degrees = math.degrees(axis_angle) # 무게중심 연결선과 회전축 사이의 각도
+
+    # 앞에서 abs()를 사용해서 불필요한 추가 처리 (수정 필요 확인)
     if axis_angle_degrees > 90.0:
         axis_angle_degrees = 180.0 - axis_angle_degrees
-    
+
+    # 무게중심 연결선과 회전축 사이의 거리 계산 
     # Calculate distance between axis and center-of-mass line
-    axis_distance = calculate_line_to_line_distance(
+    axis_distance = calculate_line_to_line_distance( # 두 직선 사이의 거리 계산 
         point_on_axis, unit_screw_axis, ref_com, unit_cm_vector
     )
-    
+
+    # 회전 운동 중 무게중심 연결선에 수직인 성분의 비율 계산 
     # Calculate percentage closure motion
     # This is the component of rotation perpendicular to the center-of-mass line
-    closure_component = unit_screw_axis - dot_product * unit_cm_vector
-    closure_percentage = np.sum(closure_component**2) * 100.0
+    closure_component = unit_screw_axis - dot_product * unit_cm_vector # 회전축 방향의 벡터 - (평행 성분)
+    closure_percentage = np.sum(closure_component**2) * 100.0 # 수직 성분을 제곱하고 백분율 변환 # 회전 운동 중 무게중심 연결선에 수직인 성분의 비율
     
     return axis_angle_degrees, axis_distance, closure_percentage
 
+# 두 직선 사이의 최단 거리 계산 함수 
 def calculate_line_to_line_distance(point1, direction1, point2, direction2):
     """
     Calculate minimum distance between two lines in 3D space
     """
+    # 두 직선 위의 기준점 사이 벡터 계산 
     # Vector between points on the two lines
-    w = point1 - point2
-    
+    w = point1 - point2 # 직선1 위의 한 점 - 직선2 위의 한 점 
+
+    # 두 직선 방향 벡터의 외적 계산 
     # Cross product of direction vectors
-    cross_prod = np.cross(direction1, direction2)
+    cross_prod = np.cross(direction1, direction2) # (직선1의 방향 벡터, 직선2의 방향 벡터) 외적 # 두 직선의 방향 벡터 모두에 수직엔 벡터 
     cross_magnitude = np.linalg.norm(cross_prod)
-    
+
+    # 두 직선 방향 벡터의 외적 < 1e-6 인 경우 : 두 직선이 평행한 경우 
     if cross_magnitude < 1e-6:  # Lines are parallel
+        # 평행한 직선 사이의 거리 = 한 직선 위의 점에서 다른 직선까지의 수직 거리
         # Distance from point to line
-        projection = np.dot(w, direction2)
-        closest_point_on_line2 = point2 + projection * direction2
-        return np.linalg.norm(point1 - closest_point_on_line2)
-    
+        projection = np.dot(w, direction2) # 
+        closest_point_on_line2 = point2 + projection * direction2 # 
+        return np.linalg.norm(point1 - closest_point_on_line2) # 두 점 사이의 거리
+
+    # 두 직선이 평행하지 않은 경우 
     # Lines are not parallel
+    # 평행하지 않은 직선 사이의 거리 = 두 직선에 모두 수직인 공통 수직선의 길이
     distance = abs(np.dot(w, cross_prod)) / cross_magnitude
     return distance
 
+# 굽힘 잔기 중 CA가 축에서 5.5Å 이내인 잔기를 mechanical hinge로 결정하는 함수
 def find_hinge_residues(moving_domain, reference_domain, screw_axis, point_on_axis, 
                        protein_1, bending_residues, hinge_cutoff=5.5):
     """
     Find residues that act as mechanical hinges (close to screw axis)
     Like Fortran axres.f
     """
-    slide_residues = protein_1.get_slide_window_residues()
-    util_res = protein_1.utilised_residues_indices
-    polymer = protein_1.get_polymer()
-    slide_window_indices = protein_1.slide_window_residues_indices
+    # 변수 초기화 
+    slide_residues = protein_1.get_slide_window_residues() # 단백질 1의 sliding window 잔기들
+    util_res = protein_1.utilised_residues_indices # 사용할 단백질 1의 잔기 index 목록
+    polymer = protein_1.get_polymer() # 단백질 1의 잔기들 
+    slide_window_indices = protein_1.slide_window_residues_indices # 단백질 1의 (sliding window 시작, 끝 index) 쌍 목록 
     
-    hinge_residues = []
-    
+    hinge_residues = [] # 굽힘 잔기 목록 
+
+    ''' e.g., bending_residues = {0: [10, 11, 12],
+                                  1: [40, 41, 42]} '''
     # Check bending residues to see which are close to the screw axis
-    domain_id = moving_domain.domain_id
-    if domain_id in bending_residues:
+    domain_id = moving_domain.domain_id # 동적 도메인 id 
+    if domain_id in bending_residues: # 굽힘 잔기 목록
         for bend_res_idx in bending_residues[domain_id]:
             # Convert bending residue index to actual residue
-            util_pos = slide_window_indices[0] + bend_res_idx
-            if util_pos < len(util_res):
-                actual_res_idx = util_res[util_pos]
+            util_pos = slide_window_indices[0] + bend_res_idx # sliding window에서의 굽힘 잔기 index
+            if util_pos < len(util_res): # sliding window에서의 굽힘 잔기 index < 사용할 단백질 1의 잔기 index 목록에서의 index 인 경우 
+                actual_res_idx = util_res[util_pos] # 실제 잔기 index 
                 if actual_res_idx < len(polymer):
-                    residue = polymer[actual_res_idx]
-                    
+                    residue = polymer[actual_res_idx] # 단백질 1의 잔기들에서의 실제 잔기 객체 
+
+                    # CA 원자 좌표 
                     # Get CA atom position
                     if 'CA' in residue:
                         ca_pos = residue['CA'][0].pos
                         ca_coords = np.array([ca_pos.x, ca_pos.y, ca_pos.z])
-                        
+
+                        # CA 원자 좌표와 회전축 사이의 거리 계산 
                         # Calculate distance from CA to screw axis
                         distance = point_to_line_distance(ca_coords, point_on_axis, screw_axis)
-                        
+
+                        # CA 원자 좌표와 회전축 사이의 거리 <= 5.5Å 인 경우 => 결과 저장 
                         if distance <= hinge_cutoff:
                             hinge_residues.append({
                                 'residue_name': residue.name,
@@ -1004,26 +1039,32 @@ def find_hinge_residues(moving_domain, reference_domain, screw_axis, point_on_ax
     
     return hinge_residues
 
+# 점에서 직선까지의 수직 거리 계산 함수
 def point_to_line_distance(point, line_point, line_direction):
     """
     Calculate distance from a point to a line in 3D space
     """
+    # 직선의 방향 벡터 정규화 
     # Normalize line direction
     line_dir_normalized = line_direction / np.linalg.norm(line_direction)
-    
+
+    # 직선의 기준점에서 CA 원자 좌표까지의 벡터 계산 
     # Vector from line point to the point
-    point_vector = point - line_point
-    
+    point_vector = point - line_point # CA 원자 좌표 - 회전축 위의 기준점 
+
+    # CA 원자 좌표에서 회전축 방향으로 투영한 벡터 계산 
     # Project point_vector onto line direction
-    projection_length = np.dot(point_vector, line_dir_normalized)
+    projection_length = np.dot(point_vector, line_dir_normalized) 
     projection = projection_length * line_dir_normalized
-    
+
+    # 수직 성분 계산 
     # Perpendicular distance is the magnitude of the rejection
-    perpendicular = point_vector - projection
+    perpendicular = point_vector - projection # 수직 성분 = 전체 벡터 - 평행 성분
     distance = np.linalg.norm(perpendicular)
     
     return distance
 
+# mechanical hinge residue 정보 출력 함수 
 def format_hinge_output(hinge_residues):
     """
     Format hinge residues for output like Fortran version
@@ -1045,6 +1086,7 @@ def format_hinge_output(hinge_residues):
     
     return output_lines
 
+# 분석 결과 파일 생성 함수 
 # Modified w5_info writer to include closure and hinge analysis
 def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, protein_2_name: str, chain_2, 
                                    window, domain_size, ratio, atoms, domains: list, analysis_pairs: list, 
@@ -1054,6 +1096,7 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
     Enhanced w5_info writer with closure motion and hinge analysis
     """
     try:
+        # 결과 파일 생성 
         protein_folder = f"{protein_1_name}_{chain_1}_{protein_2_name}_{chain_2}"
         fw = open(f"{output_path}/{protein_folder}/{protein_folder}.info", "w", encoding='utf-8')
         
@@ -1072,7 +1115,14 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
         fw.write("================================================================================\n")
         
         domain_colours = ["blue", "red", "yellow", "pink", "cyan", "purple", "orange", "brown", "black", "white"]
-        
+
+        # 분석할 도메인 쌍을 reference 도메인 기준으로 그룹화 
+        ''' e.g., analysis_pairs = [(1, 0),
+                                    (2, 0),
+                                    (3, 1),
+                                    (4, 1)] 이라면, 
+                  reference_groups = {0: [1, 2],
+                                      1: [3, 4]} '''
         # Group analysis pairs by reference domain
         reference_groups = {}
         for moving_id, reference_id in analysis_pairs:
@@ -1100,7 +1150,17 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
             fw.write(f"SIZE: \t{reference_domain.num_residues}\n")
             fw.write(f"BACKBONE RMSD ON THIS DOMAIN: \t{round(reference_domain.rmsd, 3)}A\n")
             fw.write("------------------------------------------------------------------------------\n")
-            
+
+            ''' e.g., Domain 1이 서로 다른 reference 도메인에 대해 분석되었다면 여러 분석 결과가 나오게 됨 
+                      pair_specific_results = {(1, 0): {
+                                                    'rot_angle': 30.0,
+                                                    'translation': 2.5,
+                                                    ...},
+
+                                               (1, 2): {
+                                                   'rot_angle': 45.0,
+                                                   'translation': 3.2,
+                                                   ...}} '''
             # Write each moving domain for this reference
             for moving_id in moving_domain_ids:
                 moving_domain = domains[moving_id]
@@ -1139,12 +1199,14 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
                 fw.write(f"RATIO INTERDOMAIN TO INTRADOMAIN DISPLACEMENT: \t{round(ratio_value, 3)}\n")
                 fw.write(f"ANGLE OF ROTATION: \t{round(rot_angle, 3)} DEGREES\n")
                 fw.write(f"TRANSLATION ALONG AXIS:\t{round(translation, 3)} A\n")
-                
+
+                # 두 도메인의 무게중심을 잇는 선과 회전축 사이의 각도, 거리, closure % 계산  
                 # NEW: Add closure motion analysis
                 axis_angle, axis_distance, closure_percent = calculate_closure_motion(
                     moving_domain, reference_domain, screw_axis, point_on_axis, protein_1
                 )
-                
+
+                # 굽힘 잔기 중 CA가 축에서 5.5Å 이내인 잔기를 mechanical hinge로 결정  
                 # NEW: Find hinge residues
                 hinge_residues = find_hinge_residues(
                     moving_domain, reference_domain, screw_axis, point_on_axis, 
@@ -1160,7 +1222,8 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
                         start_pdb_num, end_pdb_num = _convert_bend_res_to_pdb_nums(group, protein_1)
                         fw.write(f"BENDING RESIDUES: \t{start_pdb_num} - {end_pdb_num}\n")
                     fw.write("\n")
-                
+
+                # mechanical hinge residue 정보 출력
                 # NEW: Write hinge analysis
                 hinge_output = format_hinge_output(hinge_residues)
                 for line in hinge_output:
@@ -1183,21 +1246,25 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
         traceback.print_exc()
         return False
 
+# 도메인의 잔기 범위를 실제 PDB 잔기 번호로 변환하는 함수 
 def _format_domain_residues(domain, protein_1):
     """Helper function to format domain residue numbers for output"""
     slide_window_indices = protein_1.slide_window_residues_indices
-    util_res = protein_1.utilised_residues_indices
+    util_res = protein_1.utilised_residues_indices # 사용할 단백질 1의 잔기 index 목록 
     polymer = protein_1.get_polymer()
     
     residue_str = ""
+    # 도메인의 segment들을 순회 
     for s in range(domain.segments.shape[0]):
         # Convert sequence indices to PDB residue numbers
         start_seq_idx = domain.segments[s][0]
         end_seq_idx = domain.segments[s][1]
-        
+
+        # 실제 Polymer index로 변환 
         start_util_pos = slide_window_indices[0] + start_seq_idx
         end_util_pos = slide_window_indices[0] + end_seq_idx
-        
+
+        # 실제 PDB 잔기 번호로 변환 
         start_polymer_idx = util_res[start_util_pos]
         end_polymer_idx = util_res[end_util_pos]
         
@@ -1221,19 +1288,22 @@ def _get_domain_color_index(domain_id, global_reference_id):
     # This is a simplified approach - you might want to make this more sophisticated
     return (domain_id + 1) % 15  # Cycle through available colors
 
-
+# 굽힘 잔기의 index를 실제 PDB 잔기 번호로 변환하는 함수 
 def _convert_bend_res_to_pdb_nums(bend_res_group, protein_1):
     """Convert bending residue sequence indices to PDB residue numbers"""
     slide_window_indices = protein_1.slide_window_residues_indices
     util_res = protein_1.utilised_residues_indices
     polymer = protein_1.get_polymer()
-    
+
+    # 굽힘 잔기 목록의 시작, 끝 index 
     start_seq_idx = bend_res_group[0]
     end_seq_idx = bend_res_group[-1]
-    
+
+    # 실제 Polymer index로 변환 
     start_util_pos = slide_window_indices[0] + start_seq_idx
     end_util_pos = slide_window_indices[0] + end_seq_idx
-    
+
+    # 실제 PDB 잔기 번호로 변환 
     start_polymer_idx = util_res[start_util_pos]
     end_polymer_idx = util_res[end_util_pos]
     
@@ -1242,7 +1312,7 @@ def _convert_bend_res_to_pdb_nums(bend_res_group, protein_1):
     
     return start_pdb_num, end_pdb_num
 
-
+# 굽힘 잔기 index를 연속 구간으로 묶는 함수 
 def group_continuous_regions(data: list):
     groups = []
     for k, g in groupby(enumerate(data), lambda ix: ix[0] - ix[1]):
