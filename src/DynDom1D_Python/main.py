@@ -210,7 +210,7 @@ class Engine:
         if similarity < 0.4: # 0.04 -> 0.4 수정 
             raise ValueError("Sequence Identity less than 40%")
 
-    # 사용할 단백질 1, 2의 잔기들 index 목록, 잔기들의 원자들의 이름 목록 반환 함수 
+    # 사용할 단백질 1, 2의 잔기들 index 목록, 잔기들 이름 목록 반환 함수 
     def get_atoms_indices(self):
         """
         Get the indices of residues containing backbone atoms from the proteins. The residues can only be used if the sequence number of the
