@@ -60,7 +60,7 @@ class HierarchicalDomainSystem:
         # Get all segment boundaries for both domains
         for seg_a in domain_a.segments: # 도메인 a의 segment 
             for seg_b in domain_b.segments: # 도메인 b의 segment 
-                # 도메인 a의 끝 index 바로 뒤 index = 도메인 b의 시작 index 이거나, 도메인 b의 끝 index 바로 뒤 index = 도메인 a의 시작 index 인 경우 
+                # 도메인 a의 segment의 끝 index 바로 뒤 index = 도메인 b의 segment의 시작 index 이거나, 도메인 b의 segment의 끝 index 바로 뒤 index = 도메인 a의 segment의 시작 index 인 경우 
                 # Check if domains are adjacent (one segment ends where another begins)
                 if seg_a[1] + 1 == seg_b[0] or seg_b[1] + 1 == seg_a[0]: 
                     return True # 연결되어 있음 (True)
@@ -78,7 +78,7 @@ class HierarchicalDomainSystem:
         remaining_domains = set(domain.domain_id for domain in self.domains) # 처리할 도메인 목록 집합 
         hierarchy = []
 
-        # 도메인 목록 집합들을 순회 
+        # 처리할 도메인 목록 집합을 순회 
         while remaining_domains: # 모든 도메인들을 처리할 때까지 
             # Find domains with maximum connectivity among remaining domains
             max_connectivity = -1 # 최대 연결 개수 
@@ -147,16 +147,16 @@ class HierarchicalDomainSystem:
         # 변수 초기화 
         # MUST create hierarchy first, then reference mapping
         hierarchy = self.create_hierarchical_ordering() # 계층 생성 
-        reference_mapping = self.create_reference_mapping()
+        reference_mapping = self.create_reference_mapping() # reference 도메인 목록
         analysis_pairs = [] # 분석할 도메인 쌍 목록 [(동적 도메인, reference 도메인), ..]
 
         # reference 도메인 목록을 순회 
-        for domain_id, reference_list in reference_mapping.items(): # reference 도메인, reference 도메인과 연결된 도메인들 
-            if isinstance(reference_list, list): # reference 도메인과 연결된 도메인들이 배열 형태인 경우 => for문으로 추가 
-                for reference_id in reference_list: # reference 도메인과 연결된 도메인 
-                    if domain_id != reference_id:  # Skip self-references # reference 도메인 != reference 도메인과 연결된 도메인인 경우
-                        analysis_pairs.append((domain_id, reference_id)) # 분석할 도메인 쌍 목록에 (reference 도메인, reference 도메인과 연결된 도메인)을 추가
-            else: # reference 도메인과 연결된 도메인들이 배열 형태가 아닌 경우 => 그냥 추가 
+        for domain_id, reference_list in reference_mapping.items(): # 동적 도메인, 동적 도메인의 reference 도메인들 
+            if isinstance(reference_list, list): # 동적 도메인의 reference 도메인들이 배열 형태인 경우 => for문으로 추가 
+                for reference_id in reference_list: # 동적 도메인의 reference 도메인들
+                    if domain_id != reference_id:  # Skip self-references # 동적 도메인 != reference 도메인인 경우
+                        analysis_pairs.append((domain_id, reference_id)) # 분석할 도메인 쌍 목록에 (동적 도메인, reference 도메인)을 추가
+            else: # 동적 도메인의 reference 도메인들이 배열 형태가 아닌 단일 값인 경우 => 그냥 추가 
                 # Handle case where reference_mapping still returns single values
                 reference_id = reference_list
                 if domain_id != reference_id:

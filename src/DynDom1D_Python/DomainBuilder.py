@@ -1,7 +1,7 @@
 ''' 클러스터에 속한 segment들이 3차원 공간에서도 실제로 연결되어 있는지를 확인하고 최종적으로 도메인을 구성 
     Clusterer.py - 국소 회전 벡터를 기반으로 잔기들을 클러스터링
     DomainBuilder.py - 클러스터 내부의 공간적 연결성을 분석하고 도메인 구성
-    Domain.py - 객체 생성 및 정리, 도메인 병합, ID 재정렬 '''
+    Domain.py - 도메인 객체 정의(초기화, 도메인에 잔기 segment 추가, 도메인의 잔기 개수 계산) '''
 
 import gemmi
 import numpy as np
@@ -88,7 +88,7 @@ def create_bin_conn_mat(residues: list, segments: np.array):
         # 변수 초기화 
         # Get the start and end indices of the residues in the current segment
         curr_segment_start_index = segments[curr_segment][0] # segment의 시작 index 
-        curr_segment_end_index = segments[curr_segment][1] + 1 # segment의 끝 index 
+        curr_segment_end_index = segments[curr_segment][1] + 1 # segment의 끝 index + 1
 
         # segment와 다른 segment의 연결 여부 
         # Check whether current residues segment is connected with any other residues segment
@@ -102,7 +102,7 @@ def create_bin_conn_mat(residues: list, segments: np.array):
             # 다른 segment의 시작, 끝 index 
             # Get the start and end indices of the segment to be checked
             checked_segment_start_index = segments[s][0] # 다른 segment의 시작 index 
-            checked_segment_end_index = segments[s][1] + 1 # 다른 segment의 끝 index 
+            checked_segment_end_index = segments[s][1] + 1 # 다른 segment의 끝 index + 1
 
             # 다른 segment의 원자 좌표들 
             ''' e.g., 다른 segment에 10개의 잔기가 있고 잔기마다 평균 8개의 원자가 있다면 약 80개의 좌표 '''
@@ -156,7 +156,7 @@ def row_reduction(matrix):
     # Go through each row sequentially starting from the row with the highest index to the lowest index
     for m in range(rows-1, -1, -1):
         # The current row will be used to perform OR-wise operations on other rows
-        or_wise_result = matrix[m] # m 행 
+        or_wise_result = matrix[m] # m 행 (복사 X, 참조 O)
 
         # 현재 행보다 작거나 같은 index를 역순으로 순회 
         # Go through each index (column) sequentially starting from the current row number to the lowest index
@@ -171,11 +171,11 @@ def row_reduction(matrix):
                 # Perform OR wise logical operation between the 2 arrays
                 or_wise_result |= list_to_or_wise
 
-                # m 행과 연결되어 있는 다른 행들 index 저장 
+                # m 행과 연결되어 있는 행들 index 저장 
                 # Returns tuple (a, b) where a is the list of indices of or_wise_result where the element is 1.
                 # b is empty.
-                results = np.where(or_wise_result == 1) # m 행과 연결되어 있는 다른 행들 index 
-                indices_array = results[0] # m 행과 연결되어 있는 다른 행들 index 배열 
+                results = np.where(or_wise_result == 1) # m 행과 연결되어 있는 행들 index 
+                indices_array = results[0] # m 행과 연결되어 있는 행들 index 배열 
                 ''' or_wise_result = [1, 0, 1, 1] 이라면,
                     indices_array = [0, 2, 3] '''
 
@@ -270,8 +270,8 @@ def join_domains(tiny_domain: Domain, domains: list):
         # If the previous index of the segment is -1, it means the segment is at the tail end of the protein chain.
         if prev_connecting_index == -1:
             for curr_d in domains:
-                if next_connecting_index in curr_d.segments: # segment의 끝 index 바로 뒤 index가 다른 도메인에 속해 있는 경우 
-                    curr_d.add_segment(tiny_domain_segments[ts], add_at_left_side=True) # 다른 도메인의 왼쪽에 작은 도메인을 추가 
+                if next_connecting_index in curr_d.segments: # segment의 끝 index 바로 뒤 index가 다른 도메인에 포함되어 있는 경우 
+                    curr_d.add_segment(tiny_domain_segments[ts], add_at_left_side=True) # 다른 도메인의 왼쪽에 작은 도메인의 segment를 추가 
                     break
             continue
 
@@ -283,7 +283,7 @@ def join_domains(tiny_domain: Domain, domains: list):
             if domains[d].cluster_id == tiny_domain.cluster_id or domains[d].domain_id == tiny_domain.domain_id:
                 continue
 
-            # 작은 도메인의 segment의 시작 index 바로 앞 index가 도메인의 segment에 속해 있는 경우 
+            # 작은 도메인의 segment의 시작 index 바로 앞 index가 도메인의 segment에 포함되어 있는 경우 
             if prev_connecting_index in domains[d].segments:
                 domains[d].add_segment(tiny_domain_segments[ts]) # 도메인에 작은 도메인의 segment를 추가 
                 break
@@ -341,8 +341,8 @@ def get_segment_atoms_coordinates(residues: list, start_index, end_index):
 
     # segment의 index들을 순회 
     for i in range(start_index, end_index): # segment의 index 
-        for a in residues[i]: # 잔기의 원자 좌표 
-            pos.append(a.pos.tolist()) # 원자 좌표 목록에 추가 
+        for a in residues[i]: # 잔기의 원자 
+            pos.append(a.pos.tolist()) # 원자 좌표를 원자 좌표 목록에 추가 
     atoms_pos = np.asarray(pos) # numpy 배열로 변환 
     return atoms_pos
 

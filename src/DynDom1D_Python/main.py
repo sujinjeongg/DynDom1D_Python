@@ -88,7 +88,7 @@ class Engine:
         """
         # 변수 초기화 
         running = True
-        res_ind_1, res_ind_2, res_names_1, res_names_2 = self.get_atoms_indices() # 사용할 단백질 1, 2의 잔기들 index 목록, 잔기들의 원자들의 이름 목록 
+        res_ind_1, res_ind_2, res_names_1, res_names_2 = self.get_atoms_indices() # 사용할 단백질 1, 2의 잔기들 index 목록, 잔기들 이름 목록 
         self.check_sequence_identity(res_names_1, res_names_2) # 서열 유사도 검사 
         self.protein_1.utilised_residues_indices = res_ind_1 # 사용할 단백질 1의 잔기들 index 목록
         self.protein_2.utilised_residues_indices = res_ind_2 # 사용할 단백질 2의 잔기들 index 목록
@@ -117,6 +117,7 @@ class Engine:
                 protein_name = f"{self.protein_1.name}_{self.protein_1.chain_param}_{self.protein_2.name}_{self.protein_2.chain_param}"
                 self.shared_logger = ClusteringLogger(log_dir, protein_name)
 
+                # 클러스터 객체 생성 
                 # Create clusterer with logging disabled
             self.clusterer: Clusterer = Clusterer(
                 self.protein_1, self.protein_2, self.rotation_vecs, self.atoms_to_use,
@@ -126,7 +127,7 @@ class Engine:
             # Assign shared logger
             self.clusterer.logger = self.shared_logger # 외부에서 생성한 shared_logger를 할당 
 
-            # Clusterer 객체 생성 
+            # 클러스터링 실행 
             self.clusterer.cluster()
             if self.clusterer.clusterer_status == -1: # clusterer_status = -1 인 경우 => 실패 
                 if self.shared_logger:
@@ -190,13 +191,13 @@ class Engine:
         Checks the sequence identity of the 2 protein chains.
         :return:
         """
-        correct_hit = 0 # 같은 원자 개수 
+        correct_hit = 0 # 같은 잔기 개수 
 
         # 잔기 1과 잔기 2를 순회  
-        for i in range(len(res_names_1)): # 원자 
-            if res_names_1[i] == res_names_2[i]: # 원자 종류가 같은 경우 => hit + 1 증가 
+        for i in range(len(res_names_1)): # 잔기 
+            if res_names_1[i] == res_names_2[i]: # 잔기 종류가 같은 경우 => hit + 1 증가 
                 correct_hit += 1
-        similarity = correct_hit / len(res_names_1) # 서열 유사도 = 같은 원자 개수 / 총 원자 개수 
+        similarity = correct_hit / len(res_names_1) # 서열 유사도 = 같은 잔기 개수 / 총 잔기 개수 
         ''' e.g., 단백질 1   | 단백질 2  | 일치 여부    
                    ALA       | ALA      |    O     
                    GLY       | GLY      |    O     
@@ -234,7 +235,7 @@ class Engine:
         """
         # 변수 초기화 
         # Get the protein 1 and 2 polymer chains. This excludes residues which are only water.
-        protein_1_polymer = self.protein_1.get_polymer() # 단백질 1의 잔기들
+        protein_1_polymer = self.protein_1.get_polymer() # 단백질 1의 잔기들 
         protein_2_polymer = self.protein_2.get_polymer() # 단백질 2의 잔기들 
         # Get the length of the polymers
         protein_1_size = len(protein_1_polymer) # 단백질 1의 잔기 길이 
@@ -246,8 +247,8 @@ class Engine:
         utilised_res_ind_1 = [] # 사용할 단백질 1의 잔기들 index 목록 
         utilised_res_ind_2 = [] # 사용할 단백질 2의 잔기들 index 목록 
         # Stores the names of the residues
-        res_names_1 = [] # 단백질 1의 잔기들의 원자들의 이름 목록 
-        res_names_2 = [] # 단백질 2의 잔기들의 원자들의 이름 목록 
+        res_names_1 = [] # 단백질 1의 잔기들 이름 목록 
+        res_names_2 = [] # 단백질 2의 잔기들 이름 목록 
 
         # 단백질 1, 2의 잔기들을 순회 
         # Stops iterating at the end of the shorter protein chain
@@ -296,9 +297,9 @@ class Engine:
             # 단백질 1, 2 모두 N, CA, C가 존재하는 경우 
             if n_found_1 and ca_found_1 and c_found_1 and n_found_2 and ca_found_2 and c_found_2:
                 utilised_res_ind_1.append(index_1) # 사용할 단백질 1의 잔기들 index 목록에 추가 
-                utilised_res_ind_2.append(index_2) # 사용할 단백질 1의 잔기들 index 목록에 추가 
-                res_names_1.append(protein_1_polymer[index_1].name) # 단백질 1의 잔기의 원자들의 이름을 추가 
-                res_names_2.append(protein_2_polymer[index_2].name) # 단백질 2의 잔기의 원자들의 이름을 추가 
+                utilised_res_ind_2.append(index_2) # 사용할 단백질 2의 잔기들 index 목록에 추가 
+                res_names_1.append(protein_1_polymer[index_1].name) # 단백질 1의 잔기들의 이름을 추가 
+                res_names_2.append(protein_2_polymer[index_2].name) # 단백질 2의 잔기들의 이름을 추가 
             index_1 += 1 # 단백질 1의 잔기 index + 1 증가 
             index_2 += 1 # 단백질 2의 잔기 index + 1 증가 
 
@@ -315,14 +316,14 @@ class Engine:
         # 변수 초기화 
         window_size = self.window # window 크기 
         # The index of the middle residue in the sliding window
-        window_mid_index = start_index = (window_size - 1) // 2 # sliding winodw의 중앙 잔기 index = 시작 index 
+        window_mid_index = start_index = (window_size - 1) // 2 # window의 중앙 잔기 index = 시작 index 
         utilised_res_length = len(self.protein_1.utilised_residues_indices) # 사용할 잔기 개수 
         final_index = utilised_res_length + 1 - (window_size - window_mid_index) # 끝 index 
 
         self.protein_1.slide_window_residues_indices = (start_index, final_index) # 단백질 1의 (sliding window 시작, 끝 index) 쌍
         self.protein_2.slide_window_residues_indices = (start_index, final_index) # 단백질 2의 (sliding window 시작, 끝 index) 쌍
         ''' e.g., Window 크기: 5, 분석 대상 잔기 수: 431 이라면, 
-                  start_index = (5 - 1) // 2 = 2, final_index = 431 + 1 - (5 - 2) = 428 '''
+                  start_index = (5 - 1) // 2 = 2, final_index = 431 + 1 - (5 - 2) = 429 '''
 
     # 전체 단백질 구조 정렬 함수 
     def superimpose_chains(self):
@@ -336,7 +337,7 @@ class Engine:
         fitted_protein_polymer = self.fitted_protein_2.get_polymer() # 단백질 2의 잔기들  
         ptype = fitted_protein_polymer.check_polymer_type() 
 
-        # 단백질 1와 단백질 2의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1과 단백질 2의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         self.chain_superimpose_result: gemmi.SupResult = gemmi.calculate_superposition(self.protein_1.get_polymer(),
                                                                                        fitted_protein_polymer,
                                                                                        ptype, gemmi.SupSelect.MainChain)
@@ -353,11 +354,11 @@ class Engine:
         """
         # 변수 초기화 
         self.slide_window_superimpose_results = [] # 단백질 구조 국소 정렬 결과 
-        window_size = self.window # 윈도우 크기 
-        fitting_protein_polymer = self.protein_1.get_polymer()  # The protein that will superimpose onto Protein S. # 단백질 1
+        window_size = self.window # window 크기 
+        fitting_protein_polymer = self.protein_1.get_polymer() # The protein that will superimpose onto Protein S. # 단백질 1
         target_protein_polymer = self.fitted_protein_2.get_polymer() # 전체 단백질 구조 정렬이 완료된 단백질 2
 
-        # window 개수만큼 순회 # window 개수: 사용할 잔기 개수 - 윈도우 크기 + 1
+        # window 개수만큼 순회 # window 개수: 사용할 잔기 개수 - window 크기 + 1
         # target_protein_polymer = self.protein_1.get_polymer()
         # For each window, get the residues' backbone atoms and get the superposition results.
         for r in range(len(self.protein_1.utilised_residues_indices) - window_size + 1):  # Number of iterations of the window
@@ -383,7 +384,7 @@ class Engine:
                     target_protein_polymer_atoms_pos.append(target_protein_polymer[target_index][a][0].pos) # 사용할 단백질 2의 잔기의 원자 좌표를 목록에 추가 (전체 단백질 구조 정렬이 완료된 단백질 2)
                     # target_protein_polymer_atoms_pos.append(target_protein_polymer[i].sole_atom(a).pos)
 
-            # 단백질 2의 현재 window 내 잔기들의 원자들을 단백질 1에 맞춰 국소 정렬 (전체 단백질 구조 정렬이 완료된 단백질 2) # QCP 알고리즘 (README 부연 설명 참고)
+            # 단백질 1의 현재 window 내 잔기들의 원자들을 단백질 2의 현재 window 내 잔기들의 원자들에 맞춰 국소 정렬 (전체 단백질 구조 정렬이 완료된 단백질 2) # QCP 알고리즘 (README 부연 설명 참고)
             # Superimpose the atoms and append the result to list
             self.slide_window_superimpose_results.append(gemmi.superpose_positions(target_protein_polymer_atoms_pos,
                                                                                    fitting_protein_polymer_atoms_pos))
@@ -429,7 +430,7 @@ class Engine:
         :return:
         """
         self.rotation_vecs = Rotation.from_matrix(self.rotation_mats).as_rotvec(degrees=True) # 회전 행렬을 회전 벡터로 변환 
-        self.unit_vectors = self.rotation_vecs / np.linalg.norm(self.rotation_vecs) # 단위 벡터: 회전 벡터를 정규화 
+        self.unit_vectors = self.rotation_vecs / np.linalg.norm(self.rotation_vecs) # 단위 벡터
 
     # 회전축 계산 함수 
     ''' 각 동적 도메인이 어떤 축을 중심으로 얼마나 회전하고, 그 축을 따라 얼마나 이동했는지를 계산 
@@ -606,7 +607,7 @@ class Engine:
             # Calculate vector in direction from atoms to axis
             cross_prod_axis = np.cross(unit_rotational_part, unit_rot_vec) #SWAPPED was previously unit_rot_vec, unit_rotational_part
                                                                            # (회전 변위의 단위 벡터, 회전축의 단위 벡터) 외적 
-            # 회전각을 이용한 보정값 계산 
+            # 회전각을 이용한 보정값 계산 # 보정값: 현의 중점에서 회전축까지의 벡터 
             h_tan = 2*math.tan(0.5*math.radians(rot_angle)) # 2 * tan(0.5 * rad(회전각))
 
             # 회전축 방향까지의 위치 벡터 계산 
@@ -695,7 +696,7 @@ class Engine:
         # 변수 초기화 
         fixed_domain = self.clusterer.domains[self.clusterer.fixed_domain] # 고정 도메인 
         fixed_domain_segments = fixed_domain.segments # 고정 도메인의 segment들 
-        mid_point = (self.window - 1) // 2 # 중앙 sliding window
+        mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset 
 
         # 고정 도메인의 segment들의 회전 벡터들 
         fixed_domain_rot_vecs = self.rotation_vecs[fixed_domain_segments[0][0]+mid_point:fixed_domain_segments[0][1]+mid_point] # 고정 도메인의 첫 segment의 회전 벡터들 
@@ -898,7 +899,7 @@ class Engine:
         r: gemmi.SupResult = gemmi.superpose_positions(coords_1, coords_2) 
         return r
 
-    # 화살표 좌표 계산 함수 (여기서는 그냥 동적 도메인 잔기들 좌표들을 추출하고 있음 => 이후 화살표 좌표로 사용되는지는 다른 파일에서 확인)
+    # 화살표 좌표 계산 함수 (여기서는 그냥 동적 도메인 잔기들 좌표들을 추출하고 있음. 미사용 함수 => 이후 화살표 좌표로 사용되는지는 다른 파일에서 확인)
     def get_arrow_coords(self):
         # 변수 초기화 
         polymer = self.protein_1.get_polymer() # 단백질 1의 잔기들 
@@ -938,7 +939,7 @@ class Engine:
 
         # global reference 도메인 기준 정렬 
         # Perform initial global fit using global reference domain FOR FINAL OUTPUT ONLY
-        global_fixed_domain_r = self.get_fixed_domain_transformations_specific(global_reference_domain) # 특정 reference 도메인 기준 정렬 
+        global_fixed_domain_r = self.get_fixed_domain_transformations_specific(global_reference_domain) # 특정 reference 도메인 기준 정렬 계산 
 
         # 계산된 변환 행렬을 단백질 2의 좌표 전체에 적용 => 단백질 2가 global reference 도메인 기준으로 단백질 1의 좌표계에 맞춰짐
         # Apply the transformation to fitted_protein_2 for final output
@@ -966,15 +967,15 @@ class Engine:
 
             # Get pair-specific transformation
 
-            # global reference 도메인 기준 정렬 
-            pair_specific_transform = self.get_fixed_domain_transformations_specific(reference_domain) # 특정 reference 도메인 기준 정렬 
+            # reference 도메인 기준 정렬 
+            pair_specific_transform = self.get_fixed_domain_transformations_specific(reference_domain) # 특정 reference 도메인 기준 정렬 계산
 
-            # 계산된 변환 행렬을 단백질 2의 좌표 전체에 적용 => 단백질 2가 global reference 도메인 기준으로 단백질 1의 좌표계에 맞춰짐
+            # 계산된 변환 행렬을 단백질 2의 좌표 전체에 적용 => 단백질 2가 reference 도메인 기준으로 단백질 1의 좌표계에 맞춰짐
             # get_chain() resets protein 2 to original coordinates
             pair_fitted_protein_2 = self.protein_2.get_chain()
             pair_fitted_protein_2.get_polymer().transform_pos_and_adp(pair_specific_transform.transform)
             
-            # 계산된 변환 행렬을 단백질 2의 sliding window 잔기들 좌표에 적용 => 단백질 2의 sliding window의 잔기들이 global reference 도메인 좌표계에 맞춰짐 
+            # 계산된 변환 행렬을 단백질 2의 sliding window 잔기들 좌표에 적용 => 단백질 2의 sliding window의 잔기들이 reference 도메인 좌표계에 맞춰짐 
             # Get slide window from original protein and apply the same transformation
             # (This ensures the slide window coordinates match the fitted protein coordinates)
             pair_specific_protein_2_slide_chain = self.protein_2.get_slide_window_residues() # 원래 단백질 2의 sliding window의 잔기들 
@@ -1034,7 +1035,7 @@ class Engine:
         # Prepare domain chains exactly like the original method
         original_protein_1_domain_chain = gemmi.Chain(self.protein_1.chain_param) # 원래 단백질 1의 동적 도메인 잔기들
         transformed_protein_1_domain_chain = gemmi.Chain(self.protein_1.chain_param) # '단백질 2에 맞춰 정렬할 단백질 1'의 동적 도메인 잔기들 
-        transformed_protein_2_domain_chain = gemmi.Chain(self.protein_2.chain_param) # '고정 도메인 정렬 변환이 적용된 단백질 2'의 동적 도메인 잔기들
+        transformed_protein_2_domain_chain = gemmi.Chain(self.protein_2.chain_param) # 'reference 도메인 기준 정렬된 단백질 2'의 동적 도메인 잔기들
 
         # 동적 도메인의 segment들을 순회 
         # Add residues from the moving domain
@@ -1042,12 +1043,12 @@ class Engine:
             for i in range(segment[0], segment[1] + 1): # 잔기 
                 original_protein_1_domain_chain.add_residue(original_protein_1_slide_chain[i]) # 원래 단백질 1의 sliding window의 잔기를 원래 단백질 1의 동적 도메인 잔기들에 추가 
                 transformed_protein_1_domain_chain.add_residue(original_protein_1_slide_chain[i]) # 원래 단백질 1의 sliding window의 잔기를 '단백질 2에 맞춰 정렬할 단백질 1'의 동적 도메인 잔기들에 추가
-                transformed_protein_2_domain_chain.add_residue(transformed_protein_2_slide_chain[i]) # '고정 도메인 정렬 변환이 적용된 단백질 2'의 sliding window 잔기를 '고정 도메인 정렬 변환이 적용된 단백질 2'의 동적 도메인 잔기들에 추가 
+                transformed_protein_2_domain_chain.add_residue(transformed_protein_2_slide_chain[i]) # 'reference 도메인 기준 정렬된 단백질 2'의 sliding window 잔기를 'reference 도메인 기준 정렬된 단백질 2'의 동적 도메인 잔기들에 추가 
 
         # get_polymer() 호출하여 변수에 저장 
         # Get polymers
         transformed_protein_1_domain_polymer = transformed_protein_1_domain_chain.get_polymer() # '단백질 2에 맞춰 정렬할 단백질 1'의 동적 도메인 잔기들 
-        transformed_protein_2_domain_polymer = transformed_protein_2_domain_chain.get_polymer() # '고정 도메인 정렬 변환이 적용된 단백질 2'의 동적 도메인 잔기들
+        transformed_protein_2_domain_polymer = transformed_protein_2_domain_chain.get_polymer() # 'reference 도메인 기준 정렬된 단백질 2'의 동적 도메인 잔기들
         ptype = transformed_protein_1_domain_polymer.check_polymer_type()
 
         # 정렬 전에 단백질 1의 동적 도메인 잔기들 좌표들을 백업해놓기 
@@ -1061,7 +1062,7 @@ class Engine:
                 transformed_protein_1_domain_polymer[i][self.atoms_to_use[0]][0].pos.z
             ]))
 
-        # 단백질 1의 동적 도메인과 '고정 도메인 정렬 변환이 적용된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
+        # 단백질 1의 동적 도메인과 'reference 도메인 기준 정렬된 단백질 2의 동적 도메인'의 잔기들 좌표를 중첩하기 위한 최적의 회전 및 이동 변환을 계산 - QCP 알고리즘 사용 (README 부연 설명 참고)
         # Fit moving domain of protein 1 onto moving domain of protein 2
         r = gemmi.calculate_superposition(
             transformed_protein_2_domain_polymer,
@@ -1134,7 +1135,7 @@ class Engine:
             # Calculate point on axis using the same logic as original
             cross_prod_axis = np.cross(unit_rotational_part, unit_rot_vec) # (회전 변위의 단위 벡터, 회전축의 단위 벡터) 외적  
 
-            # 회전각을 이용한 보정값 계산 
+            # 회전각을 이용한 보정값 계산 # 보정값: 현의 중점에서 회전축까지의 벡터 
             h_tan = 2 * math.tan(0.5 * math.radians(rot_angle))  # rot_angle is already in degrees # 2 * tan(0.5 * rad(회전각)) 
 
             # 회전축 방향까지의 위치 벡터 계산 
@@ -1171,7 +1172,7 @@ class Engine:
                 'screw_axis_tuple': (np.array([0, 0, 1]), 0, np.array([0, 0, 0]))
             }
 
-    # 특정 reference 도메인 기준 정렬 함수 
+    # 특정 reference 도메인 기준 정렬 계산 함수 
     def get_fixed_domain_transformations_specific(self, specific_domain):
         """
         Get transformation for a specific domain (not necessarily the global fixed domain)
@@ -1231,7 +1232,7 @@ class Engine:
         as the original method but for hierarchical pairs
         """
         # 변수 초기화 
-        mid_point = (self.window - 1) // 2 # 중앙 sliding window 
+        mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset 
         q_variance = 4.6  # Same threshold as original # 굽힘 잔기를 식별하는 기준 (README 부연 설명 참고)
         
         # Calculate reference domain statistics
@@ -1336,7 +1337,7 @@ class Engine:
                 else:
                     break
 
-        # reference 도메인 다음인 동적 도메인의 segment (동적 <- 고정)
+        # reference 도메인 다음인 동적 도메인의 segment (동적 <- reference)
         # 2. Go forwards through moving domain residues
         for segment_ind in moving_prev_is_ref_ind:
             segment = moving_segments[segment_ind] # 동적 도메인의 segment 
