@@ -558,13 +558,18 @@ def _generate_structure_coloring_commands_hierarchical(protein_1, domains, globa
     mid_point = (window_size - 1) // 2
     util_res = protein_1.utilised_residues_indices
     polymer = protein_1.get_polymer()
+    # [A2 수정] sliding window 시작 offset (convert_bend_res_to_pdb_nums()와 동일한 방식으로 변환하기 위해 추가)
+    slide_window_start = protein_1.slide_window_residues_indices[0]
 
     # Collect all bending residue indices
     all_bend_res_indices = []
     for b in bending_residues.values():
         for i in b:
             bb = i  # Segments are already in sliding window indices
-            index = polymer[bb+mid_point].seqid.num
+            # [A2 기존 코드] utilised_residues_indices를 거치지 않고 sliding window index를 polymer index로 잘못 취급함 
+            # index = polymer[bb+mid_point].seqid.num
+            # [A2 수정] sliding window index → utilised_residues_indices → polymer index 순으로 변환
+            index = polymer[util_res[slide_window_start + bb]].seqid.num
             all_bend_res_indices.append(index)
             # i is a sliding window index, not a polymer index
 
@@ -578,7 +583,10 @@ def _generate_structure_coloring_commands_hierarchical(protein_1, domains, globa
             reg = []
             for i in range(domain.segments[s][0], domain.segments[s][1]+1):
                 j = i  # Segments are already in sliding window indices
-                index = util_res[j]
+                # [A2 기존 코드] sliding window 시작 offset이 빠져 PyMOL 도메인 색칠 index가 밀림 (예: 4ake에서 .info 3-29 → .pml 1-27)
+                # index = util_res[j]
+                # [A2 수정] sliding window 시작 offset을 더해 utilised_residues_indices에서의 위치로 변환
+                index = util_res[slide_window_start + j]
                 res_num = polymer[index].seqid.num
                 if res_num not in all_bend_res_indices:
                     reg.append(res_num)
@@ -718,13 +726,18 @@ def _generate_structure_coloring_commands(protein_1, domains, fixed_domain_id, b
     fixed_dom_segments = domains[fixed_domain_id].segments
     util_res = protein_1.utilised_residues_indices
     polymer = protein_1.get_polymer()
+    # [A2 수정] sliding window 시작 offset (convert_bend_res_to_pdb_nums()와 동일한 방식으로 변환하기 위해 추가)
+    slide_window_start = protein_1.slide_window_residues_indices[0]
 
     # Collect all bending residue indices
     all_bend_res_indices = []
     for b in bending_residues.values():
         for i in b:
             bb = i  # Segments are already in sliding window indices
-            index = polymer[bb].seqid.num
+            # [A2 기존 코드] sliding window 시작 offset과 utilised_residues_indices를 모두 거치지 않고 sliding window index를 polymer index로 잘못 취급함
+            # index = polymer[bb].seqid.num
+            # [A2 수정] sliding window index → utilised_residues_indices → polymer index 순으로 변환
+            index = polymer[util_res[slide_window_start + bb]].seqid.num
             all_bend_res_indices.append(index)
     
 
@@ -735,7 +748,10 @@ def _generate_structure_coloring_commands(protein_1, domains, fixed_domain_id, b
         reg = []
         for i in range(fixed_dom_segments[s][0], fixed_dom_segments[s][1]+1):
             j = i  # Segments are already in sliding window indices
-            index = util_res[j]
+            # [A2 기존 코드] sliding window 시작 offset이 빠져 PyMOL 도메인 색칠 index가 밀림
+            # index = util_res[j]
+            # [A2 수정] sliding window 시작 offset을 더해 utilised_residues_indices에서의 위치로 변환
+            index = util_res[slide_window_start + j]
             res_num = polymer[index].seqid.num
             if res_num not in all_bend_res_indices:
                 reg.append(res_num)
@@ -764,7 +780,10 @@ def _generate_structure_coloring_commands(protein_1, domains, fixed_domain_id, b
             reg = []
             for i in range(segments[s][0], segments[s][1]+1):
                 j = i  # Segments are already in sliding window indices
-                index = util_res[j]
+                # [A2 기존 코드] sliding window 시작 offset이 빠져 PyMOL 도메인 색칠 index가 밀림
+                # index = util_res[j]
+                # [A2 수정] sliding window 시작 offset을 더해 utilised_residues_indices에서의 위치로 변환
+                index = util_res[slide_window_start + j]
                 res_num = polymer[index].seqid.num
                 if res_num not in all_bend_res_indices:
                     reg.append(res_num)
