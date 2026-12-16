@@ -696,14 +696,19 @@ class Engine:
         # 변수 초기화 
         fixed_domain = self.clusterer.domains[self.clusterer.fixed_domain] # 고정 도메인 
         fixed_domain_segments = fixed_domain.segments # 고정 도메인의 segment들 
-        mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset 
+        # [A1 기존 코드] mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset
+        # [A1 수정] segment index가 이미 sliding window index이므로 mid_point 오프셋 불필요 -> 사용 안 함
 
         # 고정 도메인의 segment들의 회전 벡터들 
-        fixed_domain_rot_vecs = self.rotation_vecs[fixed_domain_segments[0][0]+mid_point:fixed_domain_segments[0][1]+mid_point] # 고정 도메인의 첫 segment의 회전 벡터들 
+        # [A1 기존 코드] fixed_domain_rot_vecs = self.rotation_vecs[fixed_domain_segments[0][0]+mid_point:fixed_domain_segments[0][1]+mid_point] # 고정 도메인의 첫 segment의 회전 벡터들
+        # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+        fixed_domain_rot_vecs = self.rotation_vecs[fixed_domain_segments[0][0]:fixed_domain_segments[0][1]+1] # 고정 도메인의 첫 segment의 회전 벡터들 
         # 고정 도메인의 나머지 segment들의 회전 벡터들 
         # Get the rotation vectors of the fixed domain
         for i in range(1, fixed_domain_segments.shape[0]): 
-            rot_vecs = self.rotation_vecs[fixed_domain_segments[i][0]+mid_point:fixed_domain_segments[i][1]+mid_point]
+            # [A1 기존 코드] rot_vecs = self.rotation_vecs[fixed_domain_segments[i][0]+mid_point:fixed_domain_segments[i][1]+mid_point]
+            # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+            rot_vecs = self.rotation_vecs[fixed_domain_segments[i][0]:fixed_domain_segments[i][1]+1]
             fixed_domain_rot_vecs = np.append(fixed_domain_rot_vecs, rot_vecs, axis=0)
 
         # 고정 도메인의 segment들의 회전 벡터들의 평균 
@@ -735,10 +740,14 @@ class Engine:
             self.bending_residues_indices[domain.domain_id] = [] # 굽힘 잔기들 index 목록 
             dyn_dom_segments = domain.segments # 동적 도메인의 segment들 
             # 동적 도메인의 segment들의 회전 벡터들 
-            dyn_dom_rot_vecs = self.rotation_vecs[dyn_dom_segments[0][0]+mid_point:dyn_dom_segments[0][1]+mid_point] # 동적 도메인의 첫 segment의 회전 벡터들 
+            # [A1 기존 코드] dyn_dom_rot_vecs = self.rotation_vecs[dyn_dom_segments[0][0]+mid_point:dyn_dom_segments[0][1]+mid_point] # 동적 도메인의 첫 segment의 회전 벡터들
+            # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+            dyn_dom_rot_vecs = self.rotation_vecs[dyn_dom_segments[0][0]:dyn_dom_segments[0][1]+1] # 동적 도메인의 첫 segment의 회전 벡터들 
             # 동적 도메인의 나머지 segment들의 회전 벡터들 
             for i in range(1, dyn_dom_segments.shape[0]):
-                rot_vecs = self.rotation_vecs[dyn_dom_segments[i][0]+mid_point:dyn_dom_segments[i][1]+mid_point]
+                # [A1 기존 코드] rot_vecs = self.rotation_vecs[dyn_dom_segments[i][0]+mid_point:dyn_dom_segments[i][1]+mid_point]
+                # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+                rot_vecs = self.rotation_vecs[dyn_dom_segments[i][0]:dyn_dom_segments[i][1]+1]
                 dyn_dom_rot_vecs = np.append(dyn_dom_rot_vecs, rot_vecs, axis=0)
 
             # 동적 도메인의 segment들의 회전 벡터들의 평균 
@@ -812,7 +821,9 @@ class Engine:
                 segment = fixed_domain.segments[segment_ind] # 고정 도메인의 segment 
                 bend_res_set.add(segment[1]) # 고정 도메인의 segment의 끝 index를 굽힘 잔기들 목록에 저장 
                 for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
-                    centered_vec = self.rotation_vecs[i+mid_point] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                    # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                    # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                    centered_vec = self.rotation_vecs[i] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                     q_value = centered_vec @ fixed_domain_inv_covar @ centered_vec # Q-value 
 
                     # Q-value > 기준 인 경우 => 고정 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
@@ -827,8 +838,12 @@ class Engine:
             for segment_ind in dyn_prev_is_fixed_ind:
                 segment = domain.segments[segment_ind] # 동적 도메인의 segment 
                 bend_res_set.add(segment[0]) # 동적 도메인의 segment의 시작 index를 굽힘 잔기들 목록에 저장 
-                for i in range(segment[1], segment[0] + 1): # # 수정 필요 확인 
-                    centered_vec = self.rotation_vecs[i+mid_point] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                # [A1-1 기존 코드] for i in range(segment[1], segment[0] + 1): 
+                # [A1-1 수정] 시작값(끝 index)이 끝값(시작 index)보다 커서 range가 비어 탐색이 안 되던 문제 -> 시작 index부터 끝 index로 순차 탐색
+                for i in range(segment[0], segment[1] + 1): # 시작 index부터 끝 index로 순차 탐색
+                    # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                    # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                    centered_vec = self.rotation_vecs[i] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                     q_value = centered_vec @ dyn_dom_inv_covar @ centered_vec # Q-value 
 
                     # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
@@ -844,7 +859,9 @@ class Engine:
                 segment = fixed_domain.segments[segment_ind] # 고정 도메인의 segment 
                 bend_res_set.add(segment[0]) # 고정 도메인의 segment의 시작 index를 굽힘 잔기들 목록에 저장 
                 for i in range(segment[0], segment[1] + 1): # 시작 index부터 끝 index로 순차 탐색 
-                    centered_vec = self.rotation_vecs[i+mid_point] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                    # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                    # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                    centered_vec = self.rotation_vecs[i] - fixed_domain_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                     q_value = centered_vec @ fixed_domain_inv_covar @ centered_vec # Q-value 
 
                     # Q-value > 기준 인 경우 => 고정 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
@@ -860,7 +877,9 @@ class Engine:
                 segment = domain.segments[segment_ind] # 동적 도메인의 segment 
                 bend_res_set.add(segment[1]) # 동적 도메인의 segment의 끝 index를 굽힘 잔기들 목록에 저장 
                 for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
-                    centered_vec = self.rotation_vecs[i+mid_point] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                    # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                    # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                    centered_vec = self.rotation_vecs[i] - dyn_dom_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                     q_value = centered_vec @ dyn_dom_inv_covar @ centered_vec # Q-value 
 
                     # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 굽힘 잔기들 목록에 저장 
@@ -1232,16 +1251,21 @@ class Engine:
         as the original method but for hierarchical pairs
         """
         # 변수 초기화 
-        mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset 
+        # [A1 기존 코드] mid_point = (self.window - 1) // 2 # window의 중앙 잔기 offset
+        # [A1 수정] segment index가 이미 sliding window index이므로 mid_point 오프셋 불필요 -> 사용 안 함
         q_variance = 4.6  # Same threshold as original # 굽힘 잔기를 식별하는 기준 (README 부연 설명 참고)
         
         # Calculate reference domain statistics
         reference_segments = reference_domain.segments # reference 도메인의 segment들 
         # reference 도메인의 segment들의 회전 벡터들
-        reference_rot_vecs = self.rotation_vecs[reference_segments[0][0]+mid_point:reference_segments[0][1]+mid_point] # reference 도메인의 첫 segment의 회전 벡터들 
+        # [A1 기존 코드] reference_rot_vecs = self.rotation_vecs[reference_segments[0][0]+mid_point:reference_segments[0][1]+mid_point] # reference 도메인의 첫 segment의 회전 벡터들
+        # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+        reference_rot_vecs = self.rotation_vecs[reference_segments[0][0]:reference_segments[0][1]+1] # reference 도메인의 첫 segment의 회전 벡터들 
         # reference 도메인의 나머지 segment들의 회전 벡터들 
         for i in range(1, reference_segments.shape[0]): 
-            rot_vecs = self.rotation_vecs[reference_segments[i][0]+mid_point:reference_segments[i][1]+mid_point]
+            # [A1 기존 코드] rot_vecs = self.rotation_vecs[reference_segments[i][0]+mid_point:reference_segments[i][1]+mid_point]
+            # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+            rot_vecs = self.rotation_vecs[reference_segments[i][0]:reference_segments[i][1]+1]
             reference_rot_vecs = np.append(reference_rot_vecs, rot_vecs, axis=0)
 
         # reference 도메인의 segment들의 회전 벡터들의 평균 
@@ -1258,10 +1282,14 @@ class Engine:
         # Calculate moving domain statistics
         moving_segments = moving_domain.segments # 동적 도메인의 segment들 
         # 동적 도메인의 segment들의 회전 벡터들 
-        moving_rot_vecs = self.rotation_vecs[moving_segments[0][0]+mid_point:moving_segments[0][1]+mid_point] # 동적 도메인의 첫 segment의 회전 벡터들 
+        # [A1 기존 코드] moving_rot_vecs = self.rotation_vecs[moving_segments[0][0]+mid_point:moving_segments[0][1]+mid_point] # 동적 도메인의 첫 segment의 회전 벡터들
+        # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+        moving_rot_vecs = self.rotation_vecs[moving_segments[0][0]:moving_segments[0][1]+1] # 동적 도메인의 첫 segment의 회전 벡터들 
         # 동적 도메인의 나머지 segment들의 회전 벡터들 
         for i in range(1, moving_segments.shape[0]):
-            rot_vecs = self.rotation_vecs[moving_segments[i][0]+mid_point:moving_segments[i][1]+mid_point]
+            # [A1 기존 코드] rot_vecs = self.rotation_vecs[moving_segments[i][0]+mid_point:moving_segments[i][1]+mid_point]
+            # [A1 수정] mid_point 오프셋 제거, 슬라이스에 segment 끝 잔기 포함(+1)
+            rot_vecs = self.rotation_vecs[moving_segments[i][0]:moving_segments[i][1]+1]
             moving_rot_vecs = np.append(moving_rot_vecs, rot_vecs, axis=0)
 
         # 동적 도메인의 segment들의 회전 벡터들의 평균 
@@ -1327,7 +1355,9 @@ class Engine:
             segment = reference_segments[segment_ind] # reference 도메인의 segment
             bend_res_set.add(segment[1]) # reference 도메인의 segment의 끝 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
-                centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                centered_vec = self.rotation_vecs[i] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ reference_inv_covar @ centered_vec) # Q-value 
                 
                 # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
@@ -1343,7 +1373,9 @@ class Engine:
             segment = moving_segments[segment_ind] # 동적 도메인의 segment 
             bend_res_set.add(segment[0]) # 동적 도메인의 segment의 시작 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[0], segment[1] + 1): # 시작 index부터 끝 index로 순차 탐색
-                centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                centered_vec = self.rotation_vecs[i] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ moving_inv_covar @ centered_vec) # Q-value 
 
                 # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
@@ -1359,7 +1391,9 @@ class Engine:
             segment = reference_segments[segment_ind] # reference 도메인의 segment 
             bend_res_set.add(segment[0]) # reference 도메인의 segment의 시작 index를 계층적 굽힘 잔기들 목록에 저장 
             for i in range(segment[0], segment[1] + 1):  # 시작 index부터 끝 index로 순차 탐색 
-                centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                centered_vec = self.rotation_vecs[i] - reference_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ reference_inv_covar @ centered_vec) # Q-value 
 
                  # Q-value > 기준 인 경우 => reference 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
@@ -1375,7 +1409,9 @@ class Engine:
             segment = moving_segments[segment_ind] # 동적 도메인의 segment 
             bend_res_set.add(segment[1]) # 동적 도메인의 segment의 끝 index를 계층적 굽힘 잔기들 목록에 저장
             for i in range(segment[1], segment[0] - 1, -1): # 끝 index부터 시작 index로 역순 탐색 
-                centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
+                # [A1 기존 코드] centered_vec = self.rotation_vecs[i+mid_point] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균
+                # [A1 수정] mid_point 오프셋 제거 (rotation_vecs[i]가 i번째 window/segment index와 대응)
+                centered_vec = self.rotation_vecs[i] - moving_mean # 편차 = 잔기의 회전 벡터들 - 평균 
                 q_value = float(centered_vec @ moving_inv_covar @ centered_vec) # Q-value 
 
                 # Q-value > 기준 인 경우 => 동적 도메인의 segment의 index를 계층적 굽힘 잔기들 목록에 저장 
