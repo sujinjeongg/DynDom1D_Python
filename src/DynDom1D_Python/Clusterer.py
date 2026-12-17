@@ -297,7 +297,7 @@ class Clusterer:
               
             # 도메인 간 운동 관계가 타당한지 검증 
             # 단순히 회전 벡터가 비슷한 잔기들을 클러스터링하는 것을 넘어 실제 단백질 구조의 운동 특성을 검증 
-            ratio_not_met = not self.check_ratios_hierarchical(temp_domains)
+            ratio_not_met = not self.check_ratios_hierarchical(temp_domains) # 계층적 도메인 운동 검증
 
             # 도메인 간 운동 관계가 타당하지 않은 경우 => k 값을 증가시킴  
             if ratio_not_met:
@@ -817,9 +817,26 @@ class Clusterer:
         all_ratios_met = True # 모든 도메인 쌍이 기준을 충족했는지 여부 
         ratios = []
 
-        # 분석할 도메인 쌍이 없는 경우 => 성공으로 처리 
+        # 분석할 도메인 쌍이 없는 경우 => 계층 객체 저장, 분석 쌍은 빈 리스트로 초기화
         if not analysis_pairs:
             print("No analysis pairs found - single domain or no connections")
+            # [A4 기존 코드] self.hierarchy_system / self.analysis_pairs를 업데이트하지 않고 바로 성공(True) 반환
+            #               → 이전 k에서 저장된 계층 정보와 분석 쌍이 그대로 남음 
+            '''              e.g., [이전 k]
+                                   temp_domains   = [D0, D1, D2]           # 도메인 3개
+                                   analysis_pairs = [(1, 0), (2, 1)]       # D1→D0, D2→D1 
+                                    → self.analysis_pairs = [(1, 0), (2, 1)] 저장 
+                                   [현재 k]
+                                   temp_domains   = [D0]                   # 도메인 1개
+                                   analysis_pairs = []                     # 분석할 도메인 쌍 없음
+                                   → return True (성공 처리)
+                                   → self.domains = [D0]                   # 새 값으로 바뀜
+                                   → self.analysis_pairs = [(1, 0), (2, 1)] # ❌ k=3의 값이 그대로 남음
+                                   → self.hierarchy_system = k=3의 계층     # ❌ k=3의 계층이 그대로 남음 '''
+            # return True  # Single domain case
+            # [A4 수정] 현재 domains 기준의 계층 객체를 저장하고, 분석 쌍은 빈 리스트로 초기화
+            self.hierarchy_system = hierarchy_system
+            self.analysis_pairs = []
             return True  # Single domain case
 
         # 분석할 도메인 쌍들을 순회 
