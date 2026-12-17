@@ -130,8 +130,8 @@ def create_bin_conn_mat(residues: list, segments: np.array):
     return bin_conn_mat
 
 # binary connection matrix를 기반으로 서로 연결된 segment들을 하나의 그룹으로 묶는 함수 
-''' e.g., matrix = np.array([ [1, 0, 0, 1], [0, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1] ]) 
-          0번, 2번, 3번 Segment가 연결되어 있다고 가정할 때, 
+''' e.g., matrix = np.array([[1, 0, 0, 1], [0, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1]]) 
+          0번, 2번, 3번 segment가 연결되어 있다고 가정할 때, 
           3번 행과 2번 행을 OR 연산하면,
           [1, 0, 1, 1] OR [0, 0, 1, 1] => [1, 0, 1, 1] 
           여기에 0번 행까지 OR 연산하면, 결과는 동일하게 
@@ -197,11 +197,19 @@ def row_reduction(matrix):
                         ind.append(c) # 기존에 저장된 그룹 내 index 저장 
                 # 새로 찾은 연결 그룹의 행이 기존에 저장된 그룹과 겹치는게 있는 경우 => 합치고 중복 제거 
                 # If ind is not empty
-                if len(ind) > 0: 
-                    # Get the Numpy array at index c of connections_list and append the indices_array to it.
-                    temp = np.append(connections_list[ind[0]], indices_array) # 기존에 저장된 그룹에 새로 찾은 연결 그룹을 합침 
-                    # Get the unique values from temp and set it as the new values for connections_list at index c
-                    connections_list[ind[0]] = np.unique(temp, return_counts=False) # 배열에서 중복 제거 
+                if len(ind) > 0:
+                    # [A3 기존 코드] 겹치는 기존 그룹이 여러 개여도 ind[0] 하나에만 합치고 나머지 그룹은 그대로 남김
+                    #               → e.g., 한 segment가 두 그룹(도메인)에 중복 배정됨 ([[0,1,2,3,4],[0,3]], 정답 [[0,1,2,3,4]])
+                    # # Get the Numpy array at index c of connections_list and append the indices_array to it.
+                    # temp = np.append(connections_list[ind[0]], indices_array) # 기존에 저장된 그룹에 새로 찾은 연결 그룹을 합침
+                    # # Get the unique values from temp and set it as the new values for connections_list at index c
+                    # connections_list[ind[0]] = np.unique(temp, return_counts=False) # 배열에서 중복 제거
+                    # [A3 수정] 겹치는 기존 그룹(ind)을 모두 새 연결 그룹과 합쳐 ind[0]에 저장하고, 나머지 그룹은 리스트에서 삭제
+                    temp = np.concatenate([connections_list[c] for c in ind] + [indices_array]) # 겹치는 기존 그룹들 + 새로 찾은 연결 그룹
+                    connections_list[ind[0]] = np.unique(temp) # 배열에서 중복 제거
+                    # 뒤에서부터 삭제해야 앞쪽 index가 밀리지 않음
+                    for c in reversed(ind[1:]):
+                        del connections_list[c]
                 # 새로 찾은 연결 그룹의 행이 기존에 저장된 그룹과 겹치는게 없는 경우 => 추가 
                 # For the first run (connections_list is empty), just add the first row to the list.
                 else:
