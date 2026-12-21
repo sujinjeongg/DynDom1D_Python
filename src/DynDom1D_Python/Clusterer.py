@@ -58,6 +58,8 @@ class Clusterer:
         self.valid_cluster_found = False # 최소 크기를 충족하는 클러스터를 발견했는지 
         # This condition determines whether a valid cluster contains domains that have valid domain pair ratio
         self.valid_domains_found = False # 유효한 도메인을 발견했는지 
+        # [A5 추가] 도메인 쌍별 ratio ((동적, reference) → ratio)
+        self.pair_ratios = {}
 
         # 로그 활성화 유무 
         # MODIFIED: Only create logger if enabled, otherwise set to None (will be assigned externally)
@@ -701,6 +703,8 @@ class Clusterer:
             return False
         # 계산된 ratio가 최소 기준을 충족한 경우 => 동적 도메인 객체에 ratio를 저장
         else:
+            # [A5 참고] 한 동적 도메인에 reference가 여러 개면 이 값은 마지막 쌍의 ratio로 덮어써짐
+            #          → 쌍별 값은 check_ratios_hierarchical()에서 self.pair_ratios에 따로 저장하기 때문에 잃는 값이 없음
             dynamic_domain.ratio = ratio
             return True
 
@@ -816,6 +820,7 @@ class Clusterer:
         analysis_pairs = hierarchy_system.get_analysis_pairs() # 분석할 도메인 쌍 
         all_ratios_met = True # 모든 도메인 쌍이 기준을 충족했는지 여부 
         ratios = []
+        pair_ratios = {} # [A5 추가] 도메인 쌍별 ratio 목록 ((동적, reference) → ratio)
 
         # 분석할 도메인 쌍이 없는 경우 => 계층 객체 저장, 분석 쌍은 빈 리스트로 초기화
         if not analysis_pairs:
@@ -837,6 +842,7 @@ class Clusterer:
             # [A4 수정] 현재 domains 기준의 계층 객체를 저장하고, 분석 쌍은 빈 리스트로 초기화
             self.hierarchy_system = hierarchy_system
             self.analysis_pairs = []
+            self.pair_ratios = {} # [A5 추가] 분석 쌍이 없으므로 쌍별 ratio도 초기화
             return True  # Single domain case
 
         # 분석할 도메인 쌍들을 순회 
@@ -864,12 +870,15 @@ class Clusterer:
             else:
                 print(f"Ratio satisfied: {moving_domain.ratio:.3f}")
                 ratios.append(moving_domain.ratio)
+                # [A5 추가] check_ratios()가 moving_domain.ratio를 덮어쓰므로, 덮어써지기 전에 쌍별로 저장
+                pair_ratios[(moving_domain_id, reference_domain_id)] = moving_domain.ratio
 
         # 분석 도메인 쌍들 모두 충족한 경우 => 객체에 계층 구조와 분석 도메인 쌍들 저장 
         # Store the hierarchy system for later use
         if all_ratios_met:
             self.hierarchy_system = hierarchy_system
             self.analysis_pairs = analysis_pairs
+            self.pair_ratios = pair_ratios # [A5 추가] 도메인 쌍별 ratio 저장
         
         return all_ratios_met
 

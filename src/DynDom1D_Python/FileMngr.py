@@ -511,8 +511,13 @@ def write_complete_pymol_script(output_path, protein_1, protein_2_name, protein_
             # === ARROW VISUALIZATION ===
             if arrow_pdb_path:
                 arrow_pdb_name = os.path.basename(arrow_pdb_path)
+                # [A5 기존 코드] 도메인 쌍별 회전축 계산 결과를 넘기지 않음
+                # arrow_commands = _generate_arrow_commands_hierarchical(
+                #     analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path)
+                # [A5 수정] 화살표별 회전각을 쌍별 값으로 쓰기 위해 pair_specific_results 전달
                 arrow_commands = _generate_arrow_commands_hierarchical(
-                    analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path)
+                    analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
+                    pair_specific_results)
                 fw.write('\n'.join(arrow_commands))
                 fw.write("\n")
             
@@ -540,7 +545,16 @@ def write_complete_pymol_script(output_path, protein_1, protein_2_name, protein_
                 ref_color = _get_hierarchical_domain_color_index(ref_id, global_reference_id)
                 moving_color = _get_hierarchical_domain_color_index(moving_id, global_reference_id)
                 fw.write(f"print 'Analysis pair {i+1}: Domain {moving_id} ({DOMAIN_COLORS[moving_color]}) relative to Domain {ref_id} ({DOMAIN_COLORS[ref_color]})'\n")
-                fw.write(f"print '  Rotation: {moving_domain.rot_angle:.1f}°'\n")
+                # [A5 기존 코드] 쌍별 값이 아니라 moving_domain.rot_angle(대표값 = 첫 번째 쌍의 값)을 출력
+                #               → 한 동적 도메인에 reference가 여러 개면 모든 쌍에 같은 회전각이 표시됨
+                # fw.write(f"print '  Rotation: {moving_domain.rot_angle:.1f}°'\n")
+                # [A5 수정] 도메인 쌍별 회전축 계산 결과의 회전각을 사용 (없으면 기존 값 사용)
+                pair_key = (moving_id, ref_id)
+                if pair_specific_results and pair_key in pair_specific_results:
+                    pair_rot_angle = pair_specific_results[pair_key]['rot_angle']
+                else:
+                    pair_rot_angle = moving_domain.rot_angle
+                fw.write(f"print '  Rotation: {pair_rot_angle:.1f}°'\n")
             
         print(f"PyMOL script created: {pml_file}")
         return pml_file
@@ -621,7 +635,10 @@ def _generate_structure_coloring_commands_hierarchical(protein_1, domains, globa
     return commands
 
 
-def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path):
+# [A5 기존 코드] def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path):
+# [A5 수정] pair_specific_results 인자 추가 (기본값 None → 기존 호출과 호환)
+def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
+                                          pair_specific_results=None):
     """Generate PyMOL commands for hierarchical arrow display"""
     commands = []
     commands.append("# === HIERARCHICAL SCREW AXIS ARROWS ===")
@@ -652,11 +669,21 @@ def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_refere
         chain_id = chr(ord('A') + i)
         shaft_res_id = 100 + i * 50
         head_res_id = shaft_res_id + 20
-        
+
+        # [A5 추가] 도메인 쌍별 회전각 (쌍 결과가 없으면 기존처럼 moving_domain.rot_angle 사용)
+        pair_key = (moving_domain_id, reference_domain_id)
+        if pair_specific_results and pair_key in pair_specific_results:
+            pair_rot_angle = pair_specific_results[pair_key]['rot_angle']
+        else:
+            pair_rot_angle = moving_domain.rot_angle
+
         commands.extend([
             f"# Arrow {i+1}: Domain {moving_domain_id} (moving) relative to Domain {reference_domain_id} (reference)",
             f"# Shaft color: {shaft_color} (reference domain), Head color: {head_color} (moving domain)",
-            f"# Rotation: {moving_domain.rot_angle:.1f}°",
+            # [A5 기존 코드] f"# Rotation: {moving_domain.rot_angle:.1f}°",
+            #               → 쌍별 값이 아니라 대표값(첫 번째 쌍의 값)이 모든 화살표에 출력됨
+            # [A5 수정] 도메인 쌍별 회전각 사용
+            f"# Rotation: {pair_rot_angle:.1f}°",
             "",
             f"# Select shaft and head atoms by chain and residue",
             f"select shaft_{i+1}, chain {chain_id} and resn SHF and resi {shaft_res_id}",
@@ -1202,7 +1229,11 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
                     screw_axis = pair_data['screw_axis']
                     point_on_axis = pair_data['point_on_axis']
                     rmsd = pair_data['rmsd']
+                    # [A5 참고] 기존에는 pair_specific_results에 'ratio'가 없어 항상 moving_domain.ratio(마지막 쌍의 값)가 출력됨
+                    #          → main.py에서 쌍별 'ratio'를 저장하도록 수정하여 이제 쌍별 값이 출력됨
                     ratio_value = pair_data.get('ratio', moving_domain.ratio)
+                    # [A5 추가] 도메인 쌍별 굽힘 잔기 (없으면 None → 아래에서 기존 방식 사용)
+                    pair_bend_res = pair_data.get('bending_residues')
                 else:
                     rot_angle = moving_domain.rot_angle
                     translation = moving_domain.translation
@@ -1210,6 +1241,7 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
                     point_on_axis = moving_domain.point_on_axis
                     rmsd = moving_domain.rmsd
                     ratio_value = moving_domain.ratio
+                    pair_bend_res = None # [A5 추가]
                 
                 fw.write(f"BACKBONE RMSD ON THIS DOMAIN: \t{round(rmsd, 3)}A\n")
                 fw.write("\n")
@@ -1227,14 +1259,29 @@ def write_w5_info_file_with_closure(output_path, protein_1_name: str, chain_1, p
 
                 # 굽힘 잔기 중 CA가 축에서 5.5Å 이내인 잔기를 mechanical hinge로 결정  
                 # NEW: Find hinge residues
+                # [A5 기존 코드] 동적 도메인 id 기준의 굽힘 잔기를 사용 → 쌍별 굽힘 잔기가 아님
+                # hinge_residues = find_hinge_residues(
+                #     moving_domain, reference_domain, screw_axis, point_on_axis, 
+                #     protein_1, bending_residues_indices or {}
+                # )
+                # [A5 수정] 도메인 쌍별 굽힘 잔기가 있으면 해당 쌍의 굽힘 잔기만 사용
+                if pair_bend_res is not None:
+                    hinge_bending_residues = {moving_domain.domain_id: pair_bend_res}
+                else:
+                    hinge_bending_residues = bending_residues_indices or {}
                 hinge_residues = find_hinge_residues(
                     moving_domain, reference_domain, screw_axis, point_on_axis, 
-                    protein_1, bending_residues_indices or {}
+                    protein_1, hinge_bending_residues
                 )
                 
                 # Write bending residues (existing code)
-                if hasattr(moving_domain, 'bend_res') and moving_domain.bend_res:
-                    groups = group_continuous_regions(moving_domain.bend_res)
+                # [A5 기존 코드] moving_domain.bend_res(동적 도메인의 굽힘 잔기)를 출력 → 쌍별 굽힘 잔기가 아님
+                # if hasattr(moving_domain, 'bend_res') and moving_domain.bend_res:
+                #     groups = group_continuous_regions(moving_domain.bend_res)
+                # [A5 수정] 도메인 쌍별 굽힘 잔기가 있으면 해당 쌍의 굽힘 잔기를 출력
+                bend_res_to_write = pair_bend_res if pair_bend_res is not None else getattr(moving_domain, 'bend_res', None)
+                if bend_res_to_write:
+                    groups = group_continuous_regions(bend_res_to_write)
                     fw.write("BENDING RESIDUES (coloured green for rasmol):\n")
                     fw.write("\n")
                     for group in groups:

@@ -74,6 +74,7 @@ class Engine:
         self.unit_vectors = None # 회전 벡터의 단위 벡터 
         # Bending residues indices
         self.bending_residues_indices = {}
+        self.pair_bending_residues = {} # [A5 추가] 도메인 쌍별 굽힘 잔기 ((동적, reference) → 굽힘 잔기)
         # Scaling of rotation vectors
         self.scaling = 0.0
         # Clusterer object
@@ -1009,8 +1010,11 @@ class Engine:
             # 계산 결과 저장 
             # Store results by analysis pair
             pair_key = (moving_domain_id, reference_domain_id)
+            # [A5 추가] 도메인 쌍별 ratio 저장
+            #          기존에는 pair_specific_results에 'ratio'가 없어 FileMngr가 항상 moving_domain.ratio(마지막 쌍의 값)를 출력함
+            screw_axis_data['ratio'] = getattr(self.clusterer, 'pair_ratios', {}).get(pair_key, moving_domain.ratio)
             pair_specific_results[pair_key] = screw_axis_data
-            
+
             domain_screw_axes.append(screw_axis_data['screw_axis_tuple']) # screw_axis_tuple: (unit_rot_vec, rot_angle, point_on_axis) 
 
         # Clusterer 객체에 도메인 쌍들의 회전축 계산 결과 저장 
@@ -1225,7 +1229,8 @@ class Engine:
                 return self.determine_bending_residues()
         
             # Calculate bending residues for each domain pair
-            all_bending_residues = {} # 계층적 굽힘 잔기들 목록 
+            all_bending_residues = {} # 계층적 굽힘 잔기들 목록 (동적 도메인 id → 모든 쌍의 굽힘 잔기 합집합)
+            pair_bending_residues = {} # [A5 추가] 도메인 쌍별 굽힘 잔기 목록 ((동적, reference) → 굽힘 잔기)
 
             # 분석할 도메인 쌍들을 순회 # 도메인 쌍: (동적 도메인, reference 도메인)
             for moving_domain_id, reference_domain_id in self.clusterer.analysis_pairs:
@@ -1234,11 +1239,31 @@ class Engine:
                 reference_domain = self.clusterer.domains[reference_domain_id] # reference 도메인 
                 bending_residues = self.analyze_bending_residues_for_pair(moving_domain, reference_domain) # 도메인 쌍의 굽힘 잔기 식별
 
-                # 계층적 굽힘 잔기들이 있는 경우 => 계층적 굽힘 잔기들 목록에 저장 
+                # 계층적 굽힘 잔기들이 있는 경우 => 계층적 굽힘 잔기들 목록에 저장
+                # [A5 기존 코드] moving_domain_id만 key로 사용해 덮어씀
+                #               → 한 동적 도메인에 reference 도메인이 여러 개면 마지막 쌍의 결과만 남음
+                '''              e.g., analysis_pairs = [(3, 0), (3, 1)]
+                                       (3, 0) → [10, 11, 12] 저장
+                                       (3, 1) → [40, 41]     저장
+                                       → all_bending_residues[3] = [40, 41]  # ❌ (3, 0)의 굽힘 잔기 [10, 11, 12] 사라짐 '''
+                # if bending_residues:
+                #     all_bending_residues[moving_domain_id] = bending_residues
+                #     moving_domain.bend_res = bending_residues # 동적 도메인 객체에 저장
+                # [A5 수정] 1. 동적 도메인 기준 합집합으로 누적 (PyMOL 색칠 등 도메인 단위에서 사용)
+                #           2. (동적, reference) 쌍 기준으로도 따로 저장 (w5_info의 쌍별 출력에서 사용)
+                pair_key = (moving_domain_id, reference_domain_id)
+                pair_bending_residues[pair_key] = bending_residues # 도메인 쌍별 굽힘 잔기
+                pair_results = getattr(self.clusterer, 'pair_specific_screw_results', None)
+                if pair_results is not None and pair_key in pair_results:
+                    pair_results[pair_key]['bending_residues'] = bending_residues # 도메인 쌍별 회전축 계산 결과에도 저장
                 if bending_residues:
-                    all_bending_residues[moving_domain_id] = bending_residues
-                    moving_domain.bend_res = bending_residues # 동적 도메인 객체에 저장 
-        
+                    merged = set(all_bending_residues.get(moving_domain_id, [])) | set(bending_residues) # 합집합
+                    all_bending_residues[moving_domain_id] = sorted(merged)
+                    moving_domain.bend_res = all_bending_residues[moving_domain_id] # 동적 도메인 객체에 저장 (합집합)
+
+            # [A5 추가] 도메인 쌍별 굽힘 잔기 저장
+            self.pair_bending_residues = pair_bending_residues
+
             # Store all bending residues
             self.bending_residues_indices = all_bending_residues
         
