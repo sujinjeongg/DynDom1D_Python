@@ -480,7 +480,10 @@ class Engine:
         # Apply the fixed domain transformation to the fitted Protein 2 to save GLOBALLY for final output
         self.fitted_protein_2.get_polymer().transform_pos_and_adp(fixed_domain_r.transform) # 변환 행렬을 적용 
 
-        self.log_fixed_domain_coordinates("After fixed-domain transformation")
+        # [B2 기존 코드] Engine 클래스(및 프로젝트 전체)에 log_fixed_domain_coordinates 메서드가 정의되어 있지 않아
+        #               폴백 경로(determine_domains_screw_axis)가 실행되면 AttributeError 발생
+        # self.log_fixed_domain_coordinates("After fixed-domain transformation")
+        # [B2 수정] 존재하지 않는 디버그 로그 메서드 호출을 제거함 (계산 결과에는 영향 없음)
 
         # Get the slide chain of Protein 1 (remains in original position as reference)
         original_protein_1_slide_chain: gemmi.ResidueSpan = self.protein_1.get_slide_window_residues() # 단백질 1의 sliding window의 잔기들  
