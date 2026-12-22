@@ -97,8 +97,20 @@ class Engine:
         self.protein_1.utilised_residues_indices = res_ind_1 # 사용할 단백질 1의 잔기들 index 목록
         self.protein_2.utilised_residues_indices = res_ind_2 # 사용할 단백질 2의 잔기들 index 목록
 
+        # [B4 수정] max_window = 사용할 잔기 개수 
+        max_window = len(self.protein_1.utilised_residues_indices)
+
         while running:
-            self.get_slide_window_start_end_indices() # sliding window를 적용할 수 있는 시작, 끝 index 계산 
+            # [B4 기존 코드] (max_window 검사 없음)  
+            #               클러스터링 실패 시 window를 +2씩 증가시키다가 window가 잔기 개수를 넘으면
+            #               sliding window = 잔기 개수 - window + 1 = 0 이하 -> 빈 배열로 나중에 크래시가 나는 문제
+            # [B4 수정] 매 반복 시작 시 window 크기가 max_window를 넘었는지 검사하고, 넘으면 에러를 냄
+            if self.window > max_window:
+                raise ValueError(
+                    f"Window size ({self.window}) exceeds the number of utilised residues ({max_window}). "
+                    f"Clustering could not find valid domains with any window size up to {max_window}."
+                )
+            self.get_slide_window_start_end_indices() # sliding window를 적용할 수 있는 시작, 끝 index 계산
             # Superimposes Protein 2 onto Protein 1, so they are in the same "space". The superimposed protein will be
             # called Protein S.
             self.superimpose_chains() # 전체 단백질 구조 정렬 
