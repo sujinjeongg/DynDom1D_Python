@@ -80,6 +80,9 @@ class Clusterer:
         더 이상 적절한 분할이 불가능하면 종료한다. '''
     def cluster(self):
         fails = 0 # 클러스터링 실패 횟수 
+        # [A6 추가] 로그의 "Cluster too small" 문구에 실제 최소 도메인 크기가 찍히도록 로거에 전달
+        if self.logger:
+            self.logger.min_domain_size = self.domain
         clusters = {0: self.rotation_vectors} # 최초에는 모든 회전 벡터를 하나의 클러스터에 취급
         while self.current_k < self.max_k:
             # 클러스터 초기 중심점 계산 
@@ -509,7 +512,10 @@ class Clusterer:
         # domain size, it means that the clustering will stop.
         for indices in segment_indices.values():
             num_residues = indices[:, 1] + 1 - indices[:, 0] # segment의 잔기 개수 
-            if sum(num_residues) < 20:
+            # [A6 기존 코드] 최소 도메인 크기 20이 하드코딩되어 param.txt의 domain= 값이 반영되지 않음
+            # if sum(num_residues) < 20:
+            # [A6 수정] 하드코딩된 20 대신 파라미터로 받은 최소 도메인 크기(self.domain) 사용
+            if sum(num_residues) < self.domain:
                 cluster_residues_too_little = True # 클러스터의 잔기 개수가 최소 기준보다 작은지 여부
                 break
 

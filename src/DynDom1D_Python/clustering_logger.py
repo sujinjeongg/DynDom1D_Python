@@ -13,6 +13,8 @@ class ClusteringLogger:
         os.makedirs(output_dir, exist_ok=True)
         
         self.protein_name = protein_name
+        # [A6 추가] 최소 도메인 크기 (Clusterer.cluster()에서 self.domain 값으로 덮어씀, 기본값 20)
+        self.min_domain_size = 20
         self.run_id = run_id or datetime.now().strftime("%Y%m%d_%H%M%S")
         
         # Simple text file
@@ -47,7 +49,10 @@ class ClusteringLogger:
             
             # Check results
             if cluster_residues_small:
-                f.write(f"  FAIL: Cluster too small (< 20 residues)\n")
+                # [A6 기존 코드] 실제 최소 도메인 크기와 상관없이 항상 20으로 출력됨
+                # f.write(f"  FAIL: Cluster too small (< 20 residues)\n")
+                # [A6 수정] 실제로 적용된 최소 도메인 크기를 출력
+                f.write(f"  FAIL: Cluster too small (< {self.min_domain_size} residues)\n")
             elif domain_build_failed:
                 f.write(f"  FAIL: Domain building failed\n")
             elif ratios and ratio_decision == 'fail':
