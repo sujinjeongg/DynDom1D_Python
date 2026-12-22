@@ -133,12 +133,18 @@ class Engine:
 
             # 클러스터링 실행 
             self.clusterer.cluster()
-            if self.clusterer.clusterer_status == -1: # clusterer_status = -1 인 경우 => 실패 
+            # [B3 기존 코드] if self.clusterer.clusterer_status == -1: # clusterer_status = -1 인 경우 => 실패
+            # [B3 수정] max_k까지 유효한 도메인을 찾지 못하면 clusterer_status가 1로 남고 domains=[]인 채로 다음 단계에 진입해 크래시가 나던 문제
+            #           -> 유효한 도메인을 찾지 못한 경우(not valid_domains_found)도 실패로 간주하여 window 크기를 +2 증가시켜 재시도
+            if self.clusterer.clusterer_status == -1 or not self.clusterer.valid_domains_found: # 실패했거나 유효한 도메인을 찾지 못한 경우 => 실패
                 if self.shared_logger:
                     self.shared_logger.log_window_change(
                         old_window=self.window,
-                        new_window=self.window + 2, # window 크기 + 2 증가 
-                        reason="Clustering failed, trying larger window"
+                        new_window=self.window + 2, # window 크기 + 2 증가
+                        # [B3 기존 코드] reason="Clustering failed, trying larger window"
+                        # [B3 수정] 실패 원인을 구분해 로그에 기록
+                        reason=("Clustering failed, trying larger window" if self.clusterer.clusterer_status == -1
+                                else "No valid domains found up to max_k, trying larger window")
                     )
                 
                 self.window += 2  # window 크기 + 2 증가 
