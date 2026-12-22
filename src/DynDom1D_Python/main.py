@@ -48,6 +48,9 @@ class Engine:
             self.atoms_to_use = ["N", "CA", "C"]
         elif atoms == "ca":
             self.atoms_to_use = ["CA"]
+        # [B1 추가] 지원하지 않는 atoms 값이면 self.atoms_to_use가 정의되지 않아 이후 AttributeError가 나므로, 즉시 명확한 오류를 발생시킴
+        else:
+            raise ValueError(f"Unsupported atoms value: {atoms!r} (expected 'backbone' or 'ca')")
         self.input_path = input_path # 입력 PDB 파일 위치 
         self.output_path = output_path # 분석 결과 저장 위치 
         self.k_means_n_init = k_means_n_init # 초기 중심점을 다르게 설정하여 몇 번 실행할지 
@@ -268,35 +271,46 @@ class Engine:
                 index_2 += 1
                 continue
 
-            n_found_1, ca_found_1, c_found_1 = False, False, False # 단백질 1의 잔기의 원자들 중 N, CA, C의 존재 여부 
-            n_found_2, ca_found_2, c_found_2 = False, False, False # 단백질 2의 잔기의 원자들 중 N, CA, C의 존재 여부 
+            # [B1 기존 코드] atoms_to_use가 항상 원자 3개(N, CA, C)라고 가정하고 [0], [1], [2]에 접근함
+            #               atoms="ca"이면 atoms_to_use = ["CA"]라서 [1]에 접근할 때 IndexError 발생
+            # n_found_1, ca_found_1, c_found_1 = False, False, False # 단백질 1의 잔기의 원자들 중 N, CA, C의 존재 여부
+            # n_found_2, ca_found_2, c_found_2 = False, False, False # 단백질 2의 잔기의 원자들 중 N, CA, C의 존재 여부
+            #
+            # # 단백질 1의 잔기의 원자들 중 N, CA, C가 존재하는지 각각 확인
+            # # 단백질 1의 잔기의 원자들을 순회
+            # for a in protein_1_polymer[index_1]:
+            #     if a.name == self.atoms_to_use[0] and not n_found_1: # N
+            #         n_found_1 = True
+            #     elif a.name == self.atoms_to_use[1] and not ca_found_1: # CA
+            #         ca_found_1 = True
+            #     elif a.name == self.atoms_to_use[2] and not c_found_1: # C
+            #         c_found_1 = True
+            #     if n_found_1 and ca_found_1 and c_found_1: # N, CA, C를 모두 찾으면 종료
+            #         break
+            #
+            # # 단백질 2의 잔기의 원자들 중 N, CA, C가 존재하는지 각각 확인
+            # # 단백질 2의 잔기의 원자들을 순회
+            # for a in protein_2_polymer[index_2]:
+            #     if a.name == self.atoms_to_use[0] and not n_found_2: # N
+            #         n_found_2 = True
+            #     elif a.name == self.atoms_to_use[1] and not ca_found_2: # CA
+            #         ca_found_2 = True
+            #     elif a.name == self.atoms_to_use[2] and not c_found_2: # C
+            #         c_found_2 = True
+            #     if n_found_2 and ca_found_2 and c_found_2: # N, CA, C를 모두 찾으면 종료
+            #         break
+            #
+            # # 단백질 1, 2 모두 N, CA, C가 존재하는 경우
+            # if n_found_1 and ca_found_1 and c_found_1 and n_found_2 and ca_found_2 and c_found_2:
 
-            # 단백질 1의 잔기의 원자들 중 N, CA, C가 존재하는지 각각 확인 
-            # 단백질 1의 잔기의 원자들을 순회 
-            for a in protein_1_polymer[index_1]:
-                if a.name == self.atoms_to_use[0] and not n_found_1: # N
-                    n_found_1 = True
-                elif a.name == self.atoms_to_use[1] and not ca_found_1: # CA 
-                    ca_found_1 = True
-                elif a.name == self.atoms_to_use[2] and not c_found_1: # C 
-                    c_found_1 = True
-                if n_found_1 and ca_found_1 and c_found_1: # N, CA, C를 모두 찾으면 종료 
-                    break
+            # [B1 수정] 원자 개수와 무관하게, atoms_to_use의 모든 원자가 잔기 안에 있는지 집합 포함 관계로 검사
+            #           (backbone: {N, CA, C}, ca: {CA})
+            required_atoms = set(self.atoms_to_use) # 사용할 원자 이름 집합
+            all_found_1 = required_atoms <= {a.name for a in protein_1_polymer[index_1]} # 단백질 1의 잔기에 사용할 원자가 모두 존재하는지
+            all_found_2 = required_atoms <= {a.name for a in protein_2_polymer[index_2]} # 단백질 2의 잔기에 사용할 원자가 모두 존재하는지
 
-            # 단백질 2의 잔기의 원자들 중 N, CA, C가 존재하는지 각각 확인 
-            # 단백질 2의 잔기의 원자들을 순회 
-            for a in protein_2_polymer[index_2]:
-                if a.name == self.atoms_to_use[0] and not n_found_2: # N
-                    n_found_2 = True
-                elif a.name == self.atoms_to_use[1] and not ca_found_2: # CA
-                    ca_found_2 = True
-                elif a.name == self.atoms_to_use[2] and not c_found_2: # C
-                    c_found_2 = True
-                if n_found_2 and ca_found_2 and c_found_2: # N, CA, C를 모두 찾으면 종료 
-                    break
-
-            # 단백질 1, 2 모두 N, CA, C가 존재하는 경우 
-            if n_found_1 and ca_found_1 and c_found_1 and n_found_2 and ca_found_2 and c_found_2:
+            # 단백질 1, 2 모두 사용할 원자가 존재하는 경우
+            if all_found_1 and all_found_2:
                 utilised_res_ind_1.append(index_1) # 사용할 단백질 1의 잔기들 index 목록에 추가 
                 utilised_res_ind_2.append(index_2) # 사용할 단백질 2의 잔기들 index 목록에 추가 
                 res_names_1.append(protein_1_polymer[index_1].name) # 단백질 1의 잔기들의 이름을 추가 
