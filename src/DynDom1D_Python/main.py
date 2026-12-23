@@ -582,7 +582,9 @@ class Engine:
             # Get the rotation matrix of the domain transformation and convert to rotation vector
             rot_vec = Rotation.from_matrix(np.asarray(r.transform.mat.tolist())).as_rotvec(degrees=True) 
             # Get the unit vector of the rotation vector
-            unit_rot_vec = rot_vec / math.sqrt(np.sum(rot_vec**2)) # 회전축의 단위 벡터: 회전축의 방향 # 회전축을 정규화 
+            # [B5 기존 코드] unit_rot_vec = rot_vec / math.sqrt(np.sum(rot_vec**2)) # 회전축의 단위 벡터: 회전축의 방향 # 회전축을 정규화
+            # [B5 수정] 회전각이 0이면 rot_vec 크기가 0 -> 0으로 나누어 unit_rot_vec가 nan이 되므로, 분모 최솟값을 1e-10으로 제한 
+            unit_rot_vec = rot_vec / max(math.sqrt(np.sum(rot_vec**2)), 1e-10) # 회전축의 단위 벡터: 회전축의 방향 # 회전축을 정규화
             rot_angle = np.linalg.norm(rot_vec) # 회전각: 회전 벡터의 크기 
             ''' e.g., rot_vec = np.array([0, 0, 30]) => z축을 기준으로 30도 회전 
                       unit_rot_vec = [0, 0, 1] => 회전축을 정규화 
@@ -631,7 +633,9 @@ class Engine:
 
             # 회전 변위의 크기 계산
             # Calculate the amplitude of rotation
-            rotation_amplitude = math.sqrt(np.sum(rotational_part**2))
+            # [B5 기존 코드] rotation_amplitude = math.sqrt(np.sum(rotational_part**2))
+            # [B5 수정] 회전 변위가 0이면 unit_rotational_part 계산에서 0으로 나누므로, 최솟값을 1e-10으로 제한 
+            rotation_amplitude = max(math.sqrt(np.sum(rotational_part**2)), 1e-10)
             ''' e.g., A = sqrt(3^2 + 4^2) = 5 '''
 
             # 회전 변위의 단위 벡터 계산 
@@ -646,11 +650,23 @@ class Engine:
             # 회전각을 이용한 보정값 계산 # 보정값: 현의 중점에서 회전축까지의 벡터 
             h_tan = 2*math.tan(0.5*math.radians(rot_angle)) # 2 * tan(0.5 * rad(회전각))
 
-            # 회전축 방향까지의 위치 벡터 계산 
-            atoms_to_axis_direction = (rotation_amplitude*cross_prod_axis)/h_tan # (회전 변위의 크기 * 외적) / 보정값 
+            # [B5 기존 코드] 회전각이 0이면 h_tan = 0 -> 0으로 나누어 atoms_to_axis_direction, point_on_axis가 inf/nan이 됨
+            # # 회전축 방향까지의 위치 벡터 계산
+            # atoms_to_axis_direction = (rotation_amplitude*cross_prod_axis)/h_tan # (회전 변위의 크기 * 외적) / 보정값
+            #
+            # # 회전축 위의 한 점 계산
+            # point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터
+            # [B5 수정] h_tan이 0에 가까우면(회전이 사실상 없으면) 회전축이 정의되지 않으므로,
+            #           0으로 나누지 않고 회전축 위의 점을 도메인 평균 원자 좌표로 대체
+            if abs(h_tan) < 1e-10:
+                atoms_to_axis_direction = np.zeros(3)
+                point_on_axis = original_atom_coords.copy()
+            else:
+                # 회전축 방향까지의 위치 벡터 계산
+                atoms_to_axis_direction = (rotation_amplitude*cross_prod_axis)/h_tan # (회전 변위의 크기 * 외적) / 보정값
 
-            # 회전축 위의 한 점 계산 
-            point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터 
+                # 회전축 위의 한 점 계산
+                point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터
                                                                                                 
 
             domain.rot_angle = rot_angle # 회전각 
@@ -1194,13 +1210,25 @@ class Engine:
             cross_prod_axis = np.cross(unit_rotational_part, unit_rot_vec) # (회전 변위의 단위 벡터, 회전축의 단위 벡터) 외적  
 
             # 회전각을 이용한 보정값 계산 # 보정값: 현의 중점에서 회전축까지의 벡터 
-            h_tan = 2 * math.tan(0.5 * math.radians(rot_angle))  # rot_angle is already in degrees # 2 * tan(0.5 * rad(회전각)) 
+            h_tan = 2 * math.tan(0.5 * math.radians(rot_angle))  # rot_angle is already in degrees # 2 * tan(0.5 * rad(회전각))
 
-            # 회전축 방향까지의 위치 벡터 계산 
-            atoms_to_axis_direction = (rotation_amplitude * cross_prod_axis) / h_tan # (회전 변위의 크기 * 외적) / 보정값 
+            # [B5 기존 코드] 회전각이 0이면 h_tan = 0 -> 0으로 나누어 atoms_to_axis_direction, point_on_axis가 inf/nan이 됨
+            # # 회전축 방향까지의 위치 벡터 계산
+            # atoms_to_axis_direction = (rotation_amplitude * cross_prod_axis) / h_tan # (회전 변위의 크기 * 외적) / 보정값
+            #
+            # # 회전축 위의 한 점 계산
+            # point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터
+            # [B5 수정] h_tan이 0에 가까우면(회전이 사실상 없으면) 회전축이 정의되지 않으므로,
+            #           0으로 나누지 않고 회전축 위의 점을 도메인 평균 원자 좌표로 대체
+            if abs(h_tan) < 1e-10:
+                atoms_to_axis_direction = np.zeros(3)
+                point_on_axis = original_atom_coords.copy()
+            else:
+                # 회전축 방향까지의 위치 벡터 계산
+                atoms_to_axis_direction = (rotation_amplitude * cross_prod_axis) / h_tan # (회전 변위의 크기 * 외적) / 보정값
 
-            # 회전축 위의 한 점 계산 
-            point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터 
+                # 회전축 위의 한 점 계산
+                point_on_axis = original_atom_coords + (0.5 * rotational_part) - atoms_to_axis_direction # 평균 원자 좌표 + (0.5 * 회전 변위) - 회전축 방향까지의 위치 벡터
                                                                                                 
             # Return all results as a dictionary instead of modifying domain object
             return {

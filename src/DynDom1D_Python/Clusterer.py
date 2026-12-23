@@ -86,7 +86,11 @@ class Clusterer:
         clusters = {0: self.rotation_vectors} # 최초에는 모든 회전 벡터를 하나의 클러스터에 취급
         while self.current_k < self.max_k:
             # 클러스터 초기 중심점 계산 
-            centroids = self.calc_cluster_centroids(clusters) ## 이전에 존재하는 클러스터를 바탕으로 다음 K-means 실행에 사용할 중심점을 계산 
+            centroids = self.calc_cluster_centroids(clusters) ## 이전에 존재하는 클러스터를 바탕으로 다음 K-means 실행에 사용할 중심점을 계산
+            # [B5 추가] 분산이 0이라 더 이상 분할할 수 없으면(None) while 루프를 빠져나감
+            if centroids is None:
+                print("All rotation vectors are identical (zero variance). Cannot split clusters further.")
+                break
 
             # K-means 클러스터링 실행 
             # KMeans the rotation vectors to obtain k number of clusters of rotation vectors
@@ -420,6 +424,12 @@ class Clusterer:
                         2	    0.4	    0.6	    0.5 일 때, max_var = 0.8, max_var_cluster = 1, dimension = 0 '''
 
         # 분산이 가장 큰 클러스터의 중심점 제거 - 둘로 분할하기 위함 
+        # [B5 추가] 모든 클러스터의 분산이 0이면(모든 회전 벡터가 동일하면) 'np.max(variances) > max_var(=0)'를 한 번도 만족하지 못해
+        #          max_var_cluster가 None으로 남고, 아래 del centroids[None]에서 TypeError가 발생
+        #          -> 더 이상 클러스터를 둘로 나눌 수 없으므로 None을 반환하여 호출부(cluster())에서 분할을 중단하도록 함
+        if max_var_cluster is None:
+            return None
+
         # Remove the centroid of the cluster with the highest variance. It will be replaced with 2 new centroids
         del centroids[max_var_cluster]
 
@@ -806,7 +816,14 @@ class Clusterer:
         """
         sum_exts = (fixed_ext/fixed_num_residues) + (dynamic_ext / dynamic_num_residues) # external motion / 원자 개수 를 합산 (num_residues라고 되어있지만 실제 호출에서는 num_atoms를 전달하고 있음)
         sum_ints = (fixed_int/fixed_num_residues) + (dynamic_int / dynamic_num_residues) # internal motion / 원자 개수 를 합산 
-        ratio = math.sqrt(sum_exts/sum_ints)
+        # [B5 기존 코드] ratio = math.sqrt(sum_exts/sum_ints)
+        # [B5 수정] internal motion이 0이면(두 도메인이 각각 완벽히 중첩되면) 0으로 나누어 ZeroDivisionError가 발생하므로 방어
+        #          - sum_ints = 0, sum_exts > 0: 도메인 내부 변형 없이 도메인끼리만 움직임 => ratio = inf (ratio 최소 기준 통과)
+        #          - sum_ints = 0, sum_exts = 0: 운동 자체가 없음 => ratio = 0 (ratio 최소 기준 미달로 거부)
+        if sum_ints <= 0:
+            ratio = float('inf') if sum_exts > 0 else 0.0
+        else:
+            ratio = math.sqrt(sum_exts/sum_ints)
         return ratio
 
     # 계층적 도메인 운동 검증 함수 
