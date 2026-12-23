@@ -515,9 +515,14 @@ def write_complete_pymol_script(output_path, protein_1, protein_2_name, protein_
                 # arrow_commands = _generate_arrow_commands_hierarchical(
                 #     analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path)
                 # [A5 수정] 화살표별 회전각을 쌍별 값으로 쓰기 위해 pair_specific_results 전달
+                # [C1 기존 코드] 구조 객체 이름을 넘기지 않아 함수 안에서 output_path(출력 디렉터리 경로)를 객체 이름으로 사용함
+                # arrow_commands = _generate_arrow_commands_hierarchical(
+                #     analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
+                #     pair_specific_results)
+                # [C1 수정] 위에서 load {folder_name}.pdb로 만든 PyMOL 객체 이름(folder_name)을 전달
                 arrow_commands = _generate_arrow_commands_hierarchical(
                     analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
-                    pair_specific_results)
+                    pair_specific_results, structure_obj_name=folder_name)
                 fw.write('\n'.join(arrow_commands))
                 fw.write("\n")
             
@@ -637,18 +642,32 @@ def _generate_structure_coloring_commands_hierarchical(protein_1, domains, globa
 
 # [A5 기존 코드] def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path):
 # [A5 수정] pair_specific_results 인자 추가 (기본값 None → 기존 호출과 호환)
+# [C1 기존 코드] def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
+#                                                         pair_specific_results=None):
+# [C1 수정] structure_obj_name 인자 추가 (PyMOL 구조 객체 이름 = folder_name)
 def _generate_arrow_commands_hierarchical(analysis_pairs, domains, global_reference_id, arrow_pdb_name, output_path,
-                                          pair_specific_results=None):
+                                          pair_specific_results=None, structure_obj_name=None):
     """Generate PyMOL commands for hierarchical arrow display"""
+    # [C1 수정] 객체 이름이 전달되지 않으면 화살표 파일명({folder_name}_arrows.pdb)에서 유도
+    if structure_obj_name is None:
+        structure_obj_name = os.path.splitext(arrow_pdb_name)[0]
+        if structure_obj_name.endswith("_arrows"):
+            structure_obj_name = structure_obj_name[:-len("_arrows")]
     commands = []
     commands.append("# === HIERARCHICAL SCREW AXIS ARROWS ===")
-    commands.append(f'load {output_path}')
+    # [C1 기존 코드] 출력 디렉터리 경로("output")를 load → 디렉터리라 로드 실패. 구조는 이미 헤더에서 load {folder_name}.pdb로 로드됨
+    # commands.append(f'load {output_path}')
     commands.append(f"load {arrow_pdb_name}")
     commands.append("")
     commands.append("# Basic protein display")
-    commands.append(f'hide everything, {output_path}')
-    commands.append(f'show cartoon, {output_path}')
-    commands.append(f'color gray80, {output_path}')
+    # [C1 기존 코드] 존재하지 않는 객체 "output"을 대상으로 해 명령이 오류로 무시됨
+    # commands.append(f'hide everything, {output_path}')
+    # commands.append(f'show cartoon, {output_path}')
+    # [C1 수정] 실제 구조 객체(folder_name)를 대상으로 변경
+    commands.append(f'hide everything, {structure_obj_name}')
+    commands.append(f'show cartoon, {structure_obj_name}')
+    # [C1 기존 코드] 객체 이름 오류 C1이 고쳐지면 앞에서 칠한 도메인/bending 색을 회색으로 전부 덮어쓰므로 삭제
+    # commands.append(f'color gray80, {output_path}')
     commands.append("")
     commands.append(f"# Hide arrow atoms initially")
     commands.append("hide everything, " + os.path.splitext(arrow_pdb_name)[0])
