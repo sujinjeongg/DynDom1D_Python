@@ -291,8 +291,13 @@ class Engine:
         # Stops iterating at the end of the shorter protein chain
         while index_1 < protein_1_size and index_2 < protein_2_size: # 단백질 1, 2 중 잔기 길이가 더 짧은 길이만큼 
             # Get the sequence id number of the residue in the proteins
-            res_num_1 = protein_1_polymer[index_1].seqid.num # 단백질 1의 잔기 번호 
-            res_num_2 = protein_2_polymer[index_2].seqid.num # 단백질 2의 잔기 번호 
+            # [C4 기존 코드] 잔기 번호(num)만 비교해서 삽입 코드(insertion code)가 다른 잔기(예: 52와 52A)를 같은 잔기로 취급함
+            # res_num_1 = protein_1_polymer[index_1].seqid.num # 단백질 1의 잔기 번호
+            # res_num_2 = protein_2_polymer[index_2].seqid.num # 단백질 2의 잔기 번호
+            # [C4 수정] (잔기 번호, 삽입 코드) 튜플로 비교 -> 52, 52A, 52B, 53 을 서로 다른 잔기로 구분
+            #           gemmi에서 삽입 코드가 없으면 icode = ' ' 이고, ' ' < 'A' < 'B' 이므로 52 < 52A < 52B < 53 순서가 유지됨
+            res_num_1 = (protein_1_polymer[index_1].seqid.num, protein_1_polymer[index_1].seqid.icode) # 단백질 1의 (잔기 번호, 삽입 코드)
+            res_num_2 = (protein_2_polymer[index_2].seqid.num, protein_2_polymer[index_2].seqid.icode) # 단백질 2의 (잔기 번호, 삽입 코드)
 
             # 단백질 1의 잔기 번호 < 단백질 2의 잔기 번호인 경우 => 단백질 1의 잔기 index + 1 증가 
             # If the residue number of the
