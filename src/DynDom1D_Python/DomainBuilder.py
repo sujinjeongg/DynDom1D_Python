@@ -6,7 +6,13 @@
 import gemmi
 import numpy as np
 from sklearn.neighbors import KDTree
-from Domain import Domain
+# [C3 기존 코드] from Domain import Domain
+# [C3 수정] 다른 프로그램이 DynDom1D_Python 패키지로 불러올 때는 상대 import(from . import ...),
+#           python main.py로 직접 실행할 때는 기존처럼 파일 이름만 쓰는 import 사용
+if __package__:
+    from .Domain import Domain
+else:
+    from Domain import Domain
 
 # 도메인 구성 함수 
 def domain_builder(protein_1, protein_2, segments_dict: dict, min_domain: int):

@@ -12,7 +12,20 @@ from operator import itemgetter
 from pathlib import Path
 import math
 
-input_command_file_path = "data"
+# [C3 기존 코드] input_command_file_path = "data"
+# [C3 수정] cwd 기준 상대경로 대신 이 파일(FileMngr.py)이 있는 폴더 기준 절대경로 사용
+#           → 어느 위치에서 실행하거나 import해도 패키지 안의 data/ 폴더를 찾음
+PACKAGE_DIR = Path(__file__).resolve().parent
+input_command_file_path = str(PACKAGE_DIR / "data")
+
+
+# [C3 수정] command.txt에 적힌 상대경로(input_path=data/pdb, output_path=output)도 cwd에 의존하므로
+#           패키지 폴더 기준으로 해석. 절대경로가 적혀 있으면 그대로 사용
+def _resolve_path(path_str):
+    path = Path(path_str)
+    if not path.is_absolute():
+        path = PACKAGE_DIR / path
+    return str(path)
 DOMAIN_COLORS = ["blue", "red", "yellow", "pink", "cyan", "purple", "orange", "brown", "black", "white", "magenta", "violet", "indigo", "turquoise", "coral"]
 
 # data/command.txt 파싱 함수 
@@ -46,6 +59,10 @@ def read_command_file():
                 # [C2 수정] 파일명은 command.txt에 적힌 대소문자 그대로 사용
                 temp_dict[param_name] = param_val
         fr.close()
+        # [C3 수정] input_path / output_path를 패키지 폴더 기준 경로로 변환
+        for key in ("input_path", "output_path"):
+            if key in temp_dict:
+                temp_dict[key] = _resolve_path(temp_dict[key])
         check_pdb_exists(temp_dict['input_path'], temp_dict['filename1'])
         check_pdb_exists(temp_dict['input_path'], temp_dict['filename2'])
     except Exception as e:

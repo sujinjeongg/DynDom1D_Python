@@ -29,15 +29,30 @@
 import os
 os.environ["OMP_NUM_THREADS"] = '1'
 import math
-import FileMngr
+# [C3 기존 코드] import FileMngr
 import numpy as np
 import gemmi
 from difflib import SequenceMatcher
-from Clusterer import Clusterer
-from Protein import Protein
+# [C3 기존 코드] from Clusterer import Clusterer
+# [C3 기존 코드] from Protein import Protein
 from scipy.spatial.transform import Rotation
-from clustering_logger import ClusteringLogger
-from HierarchySystem import HierarchicalDomainSystem
+# [C3 기존 코드] from clustering_logger import ClusteringLogger
+# [C3 기존 코드] from HierarchySystem import HierarchicalDomainSystem
+# [C3 수정] 다른 프로그램이 DynDom1D_Python 패키지로 불러올 때(__package__가 있을 때)는 상대 import(from . import ...),
+#           python main.py로 직접 실행할 때는 기존처럼 파일 이름만 쓰는 import 사용
+#           → "from DynDom1D_Python.main import Engine"과 "python main.py" 둘 다 동작
+if __package__:
+    from . import FileMngr
+    from .Clusterer import Clusterer
+    from .Protein import Protein
+    from .clustering_logger import ClusteringLogger
+    from .HierarchySystem import HierarchicalDomainSystem
+else:
+    import FileMngr
+    from Clusterer import Clusterer
+    from Protein import Protein
+    from clustering_logger import ClusteringLogger
+    from HierarchySystem import HierarchicalDomainSystem
 
 class Engine:
     # 프로그램 초기화 함수 
@@ -1513,17 +1528,39 @@ class Engine:
         bend_res_list = sorted(list(bend_res_set))
         return bend_res_list
 
-files_dict = FileMngr.read_command_file()
-# Read param file to get parameters ( window size, domain size, ratio, etc. )
-param_dict = FileMngr.read_param_file()
-# Initialise Engine object
-engine = Engine(input_path=files_dict["input_path"], output_path=files_dict["output_path"],
-                pdb_1=files_dict["filename1"], chain_1=files_dict["chain1id"],
-                pdb_2=files_dict["filename2"], chain_2=files_dict["chain2id"],
-                k_means_n_init=param_dict["k_means_n_init"], k_means_max_iter=param_dict["k_means_max_iter"],
-                window=param_dict["window"], domain=param_dict["domain"],
-                ratio=param_dict["ratio"], atoms=param_dict["atoms"])
-# Run the Engine
-engine.run()
+# [C3 기존 코드] 모듈 최상위에 있어서 import만 해도 command.txt를 읽고 분석 전체가 실행됨
+# files_dict = FileMngr.read_command_file()
+# # Read param file to get parameters ( window size, domain size, ratio, etc. )
+# param_dict = FileMngr.read_param_file()
+# # Initialise Engine object
+# engine = Engine(input_path=files_dict["input_path"], output_path=files_dict["output_path"],
+#                 pdb_1=files_dict["filename1"], chain_1=files_dict["chain1id"],
+#                 pdb_2=files_dict["filename2"], chain_2=files_dict["chain2id"],
+#                 k_means_n_init=param_dict["k_means_n_init"], k_means_max_iter=param_dict["k_means_max_iter"],
+#                 window=param_dict["window"], domain=param_dict["domain"],
+#                 ratio=param_dict["ratio"], atoms=param_dict["atoms"])
+# # Run the Engine
+# engine.run()
+
+# [C3 수정] 실행 코드를 main() 함수로 감싸고 __main__ 가드 아래에서만 호출
+#           → import 시에는 아무것도 실행되지 않고, 외부 툴은 Engine을 직접 만들어 쓰거나 main()을 호출하면 됨
+def main():
+    files_dict = FileMngr.read_command_file()
+    # Read param file to get parameters ( window size, domain size, ratio, etc. )
+    param_dict = FileMngr.read_param_file()
+    # Initialise Engine object
+    engine = Engine(input_path=files_dict["input_path"], output_path=files_dict["output_path"],
+                    pdb_1=files_dict["filename1"], chain_1=files_dict["chain1id"],
+                    pdb_2=files_dict["filename2"], chain_2=files_dict["chain2id"],
+                    k_means_n_init=param_dict["k_means_n_init"], k_means_max_iter=param_dict["k_means_max_iter"],
+                    window=param_dict["window"], domain=param_dict["domain"],
+                    ratio=param_dict["ratio"], atoms=param_dict["atoms"])
+    # Run the Engine
+    engine.run()
+    return engine
+
+
+if __name__ == "__main__":
+    main()
 
 

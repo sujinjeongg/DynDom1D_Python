@@ -9,14 +9,28 @@ from datetime import datetime
 import math
 import numpy as np
 import gemmi
-import Protein
-import DomainBuilder as dom_build
-from Domain import Domain
+# [C3 기존 코드] import Protein
+# [C3 기존 코드] import DomainBuilder as dom_build
+# [C3 기존 코드] from Domain import Domain
 from sklearn.cluster import KMeans
 from itertools import groupby
 from operator import itemgetter
-from clustering_logger import ClusteringLogger
-from HierarchySystem import HierarchicalDomainSystem
+# [C3 기존 코드] from clustering_logger import ClusteringLogger
+# [C3 기존 코드] from HierarchySystem import HierarchicalDomainSystem
+# [C3 수정] 다른 프로그램이 DynDom1D_Python 패키지로 불러올 때는 상대 import(from . import ...),
+#           python main.py로 직접 실행할 때는 기존처럼 파일 이름만 쓰는 import 사용
+if __package__:
+    from . import Protein
+    from . import DomainBuilder as dom_build
+    from .Domain import Domain
+    from .clustering_logger import ClusteringLogger
+    from .HierarchySystem import HierarchicalDomainSystem
+else:
+    import Protein
+    import DomainBuilder as dom_build
+    from Domain import Domain
+    from clustering_logger import ClusteringLogger
+    from HierarchySystem import HierarchicalDomainSystem
 
 
 class Clusterer:
