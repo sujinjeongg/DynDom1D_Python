@@ -19,25 +19,39 @@ DOMAIN_COLORS = ["blue", "red", "yellow", "pink", "cyan", "purple", "orange", "b
 def read_command_file():
     temp_dict = {}
     try:
-        fr = open(f"{input_command_file_path}/command.txt", "r")
+        # [C2 기존 코드] fr = open(f"{input_command_file_path}/command.txt", "r")
+        # [C2 수정] utf-8-sig로 읽어 메모장 등이 붙인 BOM이 첫 번째 키에 섞이지 않게 함
+        fr = open(f"{input_command_file_path}/command.txt", "r", encoding="utf-8-sig")
         lines = fr.readlines()
         for line in lines:
             if not ("#" in line):
                 line = line.replace("\n", "")
                 line = line.replace(" ", "")
-                tokens = line.split("=")
+                # [C2 수정] 빈 줄(공백만 있는 줄 포함)은 건너뜀 → 이전에는 tokens[1]에서 IndexError로 파싱 전체가 중단됨
+                if line.strip() == "":
+                    continue
+                # [C2 수정] "="가 없는 줄은 원인을 알 수 있는 메시지와 함께 오류로 처리
+                if "=" not in line:
+                    raise ValueError(f"command.txt: invalid line (missing '='): {line!r}")
+                # [C2 기존 코드] tokens = line.split("=")
+                # [C2 수정] 첫 번째 "="에서만 나눔 → 값에 "="가 들어 있어도 잘리지 않음
+                tokens = line.split("=", 1)
                 param_name = tokens[0]
                 param_val = tokens[1]
                 if "chain" in param_name:
                     param_val = param_val.upper()
-                elif "filename" in param_name:
-                    param_val = param_val.lower()
+                # [C2 기존 코드] 파일명을 소문자로 바꿔서 대소문자를 구분하는 Linux에서 1ADG.pdb를 못 찾고 RCSB에서 다시 내려받음
+                # elif "filename" in param_name:
+                #     param_val = param_val.lower()
+                # [C2 수정] 파일명은 command.txt에 적힌 대소문자 그대로 사용
                 temp_dict[param_name] = param_val
         fr.close()
         check_pdb_exists(temp_dict['input_path'], temp_dict['filename1'])
         check_pdb_exists(temp_dict['input_path'], temp_dict['filename2'])
     except Exception as e:
         print(e)
+        # [C2 수정] 예외를 삼키고 일부만 채워진 dict를 반환하면 main.py에서 KeyError가 나므로 다시 raise
+        raise
     return temp_dict
 
 # 로컬에 PDB 파일이 없으면 RCSB PDB에서 다운 받는 함수 
@@ -64,13 +78,23 @@ def check_pdb_exists(input_path, file_name):
 def read_param_file():
     temp_dict = {}
     try:
-        fr = open(f"{input_command_file_path}/param.txt", "r")
+        # [C2 기존 코드] fr = open(f"{input_command_file_path}/param.txt", "r")
+        # [C2 수정] utf-8-sig로 읽어 메모장 등이 붙인 BOM이 첫 번째 키에 섞이지 않게 함
+        fr = open(f"{input_command_file_path}/param.txt", "r", encoding="utf-8-sig")
         lines = fr.readlines()
         for line in lines:
             if not ("#" in line):
                 line = line.replace("\n", "")
                 line = line.replace(" ", "")
-                tokens = line.split("=")
+                # [C2 수정] 빈 줄은 건너뜀 (read_command_file과 동일한 문제)
+                if line.strip() == "":
+                    continue
+                # [C2 수정] "="가 없는 줄은 원인을 알 수 있는 메시지와 함께 오류로 처리
+                if "=" not in line:
+                    raise ValueError(f"param.txt: '=' 가 없는 잘못된 줄입니다: {line!r}")
+                # [C2 기존 코드] tokens = line.split("=")
+                # [C2 수정] 첫 번째 "="에서만 나눔
+                tokens = line.split("=", 1)
                 param_name = tokens[0]
                 param_val = tokens[1]
                 if param_name == "window":
@@ -87,6 +111,8 @@ def read_param_file():
         fr.close()
     except Exception as e:
         print(e)
+        # [C2 수정] 일부만 채워진 dict 반환 대신 예외를 다시 raise
+        raise
     return temp_dict
 
 
